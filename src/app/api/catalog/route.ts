@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCatalogSummary, getSubjectsWithStats, queryCatalog } from "@/lib/catalog";
+import { loadCustomPapers } from "@/lib/custom-catalog";
 import { getStorageRuntimeInfo } from "@/lib/storage";
 import type { DocType, ExamMonth } from "@/lib/types";
 
@@ -28,30 +29,36 @@ export async function GET(request: NextRequest) {
     ? (docTypeParam as DocType)
     : "all";
   const q = sp.get("q") || "";
+  const onlyUploaded = sp.get("uploaded") === "1";
 
-  const [result, storage] = await Promise.all([
-    Promise.resolve(
-      queryCatalog({
-        subject,
-        year: Number.isFinite(parsedYear) ? parsedYear : null,
-        month,
-        unit,
-        spec,
-        docType,
-        q,
-      })
-    ),
+  const [customPapers, storage] = await Promise.all([
+    loadCustomPapers(),
     getStorageRuntimeInfo(),
   ]);
 
-  const summary = getCatalogSummary();
-  const subjects = getSubjectsWithStats();
+  const result = queryCatalog(
+    {
+      subject,
+      year: Number.isFinite(parsedYear) ? parsedYear : null,
+      month,
+      unit,
+      spec,
+      docType,
+      q,
+      onlyUploaded,
+    },
+    customPapers
+  );
+
+  const summary = getCatalogSummary(customPapers);
+  const subjects = getSubjectsWithStats(customPapers);
 
   return NextResponse.json(
     {
       summary: {
         generatedAt: summary.generatedAt,
         totalPapers: summary.totalPapers,
+        uploadedPapers: summary.uploadedPapers,
       },
       storage,
       subjects,
@@ -59,7 +66,7 @@ export async function GET(request: NextRequest) {
     },
     {
       headers: {
-        "Cache-Control": "public, max-age=60, s-maxage=300",
+        "Cache-Control": "no-store",
       },
     }
   );

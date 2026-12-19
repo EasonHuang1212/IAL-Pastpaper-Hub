@@ -45,12 +45,16 @@ export interface PaperAsset {
   description: string;
   /** Formatted file size string from Pearson metadata (e.g. "656.9 KB") */
   sizeText: string;
-  /** Official public Pearson path starting strictly with /content/dam/pdf/ */
+  /** Official public Pearson path (/content/dam/pdf/...) or empty for user uploads */
   sourcePath: string;
   /** Normalized object key for R2 / S3 / local cache */
   r2Key: string;
   /** Clean download filename */
   filename: string;
+  /** Origin source marker */
+  source?: "official" | "uploaded";
+  /** Upload timestamp ISO string for user-uploaded items */
+  uploadedAt?: string;
 }
 
 export interface PaperBundle {

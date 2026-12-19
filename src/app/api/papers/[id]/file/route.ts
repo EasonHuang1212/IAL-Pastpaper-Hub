@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPaperById } from "@/lib/catalog";
+import { findPaperByIdAsync } from "@/lib/catalog";
 import { fetchPaperPdf, isR2QuotaHardStopped } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const paper = getPaperById(id);
+  const paper = await findPaperByIdAsync(id);
 
   if (!paper) {
     return NextResponse.json({ error: "Paper not found in catalog." }, { status: 404 });
@@ -48,8 +48,14 @@ export async function GET(
   }
 
   // Free-tier hard cutoff: if R2 monthly read cap or emergency stop is triggered,
-  // redirect straight to Pearson official public PDF (0 R2 ops, $0 cost)
+  // redirect official papers straight to Pearson (0 R2 ops, $0 cost)
   if (await isR2QuotaHardStopped()) {
+    if (paper.source === "uploaded" || !paper.sourcePath) {
+      return NextResponse.json(
+        { error: "R2 免费额度熔断已触发，自传文件暂缓访问以防止产生超额费用。" },
+        { status: 503, headers: { "X-R2-Quota-Guard": "r2-disabled-free-limit" } }
+      );
+    }
     return NextResponse.redirect(`${PEARSON_ORIGIN}${paper.sourcePath}`, {
       status: 302,
       headers: {

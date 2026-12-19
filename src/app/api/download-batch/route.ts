@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { zipSync } from "fflate";
-import { getPapersByIds } from "@/lib/catalog";
+import { findPapersByIdsAsync } from "@/lib/catalog";
 import { fetchPaperPdf } from "@/lib/storage";
 import { SUBJECT_MAP } from "@/lib/subjects";
 
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     .filter((v): v is string => typeof v === "string" && v.length > 0)
     .slice(0, MAX_BATCH_FILES);
 
-  const papers = getPapersByIds(ids);
+  const papers = await findPapersByIdsAsync(ids);
   if (papers.length === 0) {
     return NextResponse.json({ error: "No matching papers found." }, { status: 404 });
   }

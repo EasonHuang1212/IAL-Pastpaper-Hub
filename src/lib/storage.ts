@@ -311,7 +311,8 @@ export async function isR2QuotaHardStopped(): Promise<boolean> {
  *   - Rejects caching any single file > 20 MB
  */
 export async function fetchPaperPdf(paper: PaperAsset): Promise<FetchedPdf> {
-  if (!paper.sourcePath.startsWith("/content/dam/pdf/")) {
+  const isUploaded = paper.source === "uploaded";
+  if (!isUploaded && !paper.sourcePath.startsWith("/content/dam/pdf/")) {
     throw new Error("Blocked non-public resource path.");
   }
 
@@ -413,6 +414,11 @@ export async function fetchPaperPdf(paper: PaperAsset): Promise<FetchedPdf> {
     }
   }
 
+  // Uploaded custom papers live solely in R2 or local cache — never fetch Pearson origin
+  if (isUploaded) {
+    throw new Error(`Uploaded file not found in storage: ${paper.filename}`);
+  }
+
   // Tier 4: Official Pearson public origin (/content/dam/pdf/...)
   const originUrl = `${PEARSON_ORIGIN}${paper.sourcePath}`;
   const originRes = await fetch(originUrl, {
@@ -490,4 +496,117 @@ export async function fetchPaperPdf(paper: PaperAsset): Promise<FetchedPdf> {
     contentType: "application/pdf",
     quotaStatus,
   };
+}
+
+/**
+ * Verifies the admin upload passcode configured in `UPLOAD_ADMIN_TOKEN`.
+ * In local Node.js development without a token set, uploads are allowed directly.
+ * On Cloudflare Workers in production, a token MUST be configured and matched.
+ */
+export async function checkUploadAuth(providedToken: string | null): Promise<{
+  ok: boolean;
+  authRequired: boolean;
+  reason?: string;
+}> {
+  const { env } = await getSafeCloudflareContext();
+  const configured = (env?.UPLOAD_ADMIN_TOKEN ?? process.env.UPLOAD_ADMIN_TOKEN ?? "").trim();
+
+  if (!configured) {
+    if (isCloudflareWorkersRuntime() || Boolean(env?.PAPERS_BUCKET)) {
+      return {
+        ok: false,
+        authRequired: true,
+        reason: "服务端尚未配置 UPLOAD_ADMIN_TOKEN，请在 Cloudflare Worker 环境变量中设置管理口令。",
+      };
+    }
+    return { ok: true, authRequired: false };
+  }
+
+  if (!providedToken || providedToken.trim() !== configured) {
+    return {
+      ok: false,
+      authRequired: true,
+      reason: "上传管理口令不正确，请输入正确的口令后再试。",
+    };
+  }
+
+  return { ok: true, authRequired: true };
+}
+
+/**
+ * Stores a user-uploaded PDF into Cloudflare R2 (or local `.cache/papers/` in dev),
+ * strictly enforcing `%PDF` header validation and the 8.5 GB / 20 MB Free-Tier Guardrail.
+ */
+export async function saveUploadedPaperPdf(
+  paper: PaperAsset,
+  bytes: Uint8Array
+): Promise<{ storage: "cloudflare-r2" | "local-cache" }> {
+  if (!isValidPdfBytes(bytes)) {
+    throw new Error("文件不是有效的 PDF（缺少 %PDF 文件头），已拒绝入库。");
+  }
+
+  const { env, ctx } = await getSafeCloudflareContext();
+  const limits = getLimits(env);
+  const maxSingleBytes = limits.maxSingleFileMb * 1024 * 1024;
+  if (bytes.byteLength > maxSingleBytes) {
+    throw new Error(`单文件超过 ${limits.maxSingleFileMb} MB 安全上限，已拒绝上传。`);
+  }
+
+  if (env?.PAPERS_BUCKET) {
+    if (limits.emergencyStop) {
+      throw new Error("R2 紧急停用开关已开启，当前禁止写入。");
+    }
+    const ledger = await loadQuotaLedger(env.PAPERS_BUCKET);
+    const maxTotalBytes = limits.maxStorageMb * 1024 * 1024;
+    if (ledger.storedBytes + bytes.byteLength > maxTotalBytes) {
+      throw new Error(`已触发 ${limits.maxStorageMb} MB 免费额度存储熔断上限，无法继续上传。`);
+    }
+    if (ledger.monthlyWrites >= limits.maxMonthlyWrites) {
+      throw new Error(`已触发本月 ${limits.maxMonthlyWrites} 次写入熔断上限，无法继续上传。`);
+    }
+
+    await env.PAPERS_BUCKET.put(paper.r2Key, bytes, {
+      httpMetadata: {
+        contentType: "application/pdf",
+        contentDisposition: `inline; filename="${paper.filename}"`,
+        cacheControl: "public, max-age=31536000, immutable",
+      },
+      customMetadata: {
+        subject: paper.subjectSlug,
+        unit: paper.unitCode,
+        year: String(paper.year),
+        month: paper.month,
+        docType: paper.docType,
+        source: "uploaded",
+      },
+    });
+
+    ledger.storedBytes += bytes.byteLength;
+    ledger.monthlyWrites += 2;
+    await flushQuotaLedger(env.PAPERS_BUCKET, ledger, ctx);
+    return { storage: "cloudflare-r2" };
+  }
+
+  const localCacheDir = env?.LOCAL_CACHE_DIR ?? process.env.LOCAL_CACHE_DIR ?? ".cache/papers";
+  await writeLocalCache(paper.r2Key, bytes, localCacheDir);
+  return { storage: "local-cache" };
+}
+
+export async function deleteUploadedPaperPdf(paper: PaperAsset): Promise<void> {
+  const { env } = await getSafeCloudflareContext();
+  if (env?.PAPERS_BUCKET) {
+    await env.PAPERS_BUCKET.delete(paper.r2Key);
+    return;
+  }
+  if (!isCloudflareWorkersRuntime()) {
+    try {
+      const fs = await import("node:fs/promises");
+      const path = await import("node:path");
+      const localCacheDir = process.env.LOCAL_CACHE_DIR ?? ".cache/papers";
+      const filePath = path.resolve(process.cwd(), localCacheDir, ...paper.r2Key.split("/"));
+      await fs.unlink(filePath);
+    } catch {
+      // ignore missing file
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import rawCatalog from "@/data/catalog.json";
+import { loadCustomPapers } from "./custom-catalog";
 import { EXAM_MONTHS, SUBJECT_MAP, SUBJECTS, getUnitMeta } from "./subjects";
 import type {
   CatalogIndex,
@@ -23,11 +24,12 @@ function getPaperMap(): Map<string, PaperAsset> {
   return paperByIdMap;
 }
 
-export function getCatalogSummary() {
+export function getCatalogSummary(extraPapers: PaperAsset[] = []) {
   return {
     generatedAt: catalog.generatedAt,
     source: catalog.source,
-    totalPapers: catalog.totalPapers,
+    totalPapers: catalog.totalPapers + extraPapers.length,
+    uploadedPapers: extraPapers.length,
     subjects: catalog.subjects,
   };
 }
@@ -36,13 +38,22 @@ export function getPaperById(id: string): PaperAsset | undefined {
   return getPaperMap().get(id);
 }
 
-export function getPapersByIds(ids: string[]): PaperAsset[] {
+export async function findPaperByIdAsync(id: string): Promise<PaperAsset | undefined> {
+  const official = getPaperMap().get(id);
+  if (official) return official;
+  const custom = await loadCustomPapers();
+  return custom.find((p) => p.id === id);
+}
+
+export async function findPapersByIdsAsync(ids: string[]): Promise<PaperAsset[]> {
   const map = getPaperMap();
+  const custom = await loadCustomPapers();
+  const customMap = new Map(custom.map((p) => [p.id, p]));
   const out: PaperAsset[] = [];
   const seen = new Set<string>();
   for (const id of ids) {
     if (seen.has(id)) continue;
-    const item = map.get(id);
+    const item = map.get(id) ?? customMap.get(id);
     if (item) {
       seen.add(id);
       out.push(item);
@@ -71,16 +82,24 @@ export interface CatalogQueryOptions {
   spec?: "current" | "legacy" | "all";
   docType?: DocType | "all";
   q?: string;
+  onlyUploaded?: boolean;
 }
 
 export interface CatalogQueryResult {
   totalBundles: number;
   totalFiles: number;
+  uploadedFilesCount: number;
   sessions: SessionGroup[];
   facets: {
     years: { year: number; count: number }[];
     months: { month: ExamMonth; count: number }[];
-    units: { unitCode: string; unitNameZh: string; unitNameEn: string; level: string; count: number }[];
+    units: {
+      unitCode: string;
+      unitNameZh: string;
+      unitNameEn: string;
+      level: string;
+      count: number;
+    }[];
     specCounts: { current: number; legacy: number; all: number };
   };
   activeSubjectStats: SubjectStats | null;
@@ -90,7 +109,6 @@ function buildBundles(papers: PaperAsset[]): PaperBundle[] {
   const bundleMap = new Map<string, PaperBundle>();
 
   for (const p of papers) {
-    // Pair Question Paper, Mark Scheme, Examiner Report for the exact same subject/year/month/unit/variant
     const bundleKey = `${p.subjectSlug}|${p.year}|${p.month}|${p.unitCode}|${p.variant}`;
     let bundle = bundleMap.get(bundleKey);
     if (!bundle) {
@@ -138,7 +156,17 @@ function matchesSearch(bundle: PaperBundle, tokens: string[]): boolean {
   if (tokens.length === 0) return true;
   const sub = SUBJECT_MAP[bundle.subjectSlug];
   const monthZh =
-    bundle.month === "January" ? "1月 冬季 jan january" : bundle.month === "June" ? "5月 6月 夏季 jun may june" : "10月 秋季 oct october";
+    bundle.month === "January"
+      ? "1月 冬季 jan january"
+      : bundle.month === "June"
+        ? "5月 6月 夏季 jun may june"
+        : "10月 秋季 oct october";
+  const hasUploaded =
+    bundle.qp?.source === "uploaded" ||
+    bundle.ms?.source === "uploaded" ||
+    bundle.er?.source === "uploaded" ||
+    bundle.others.some((o) => o.source === "uploaded");
+
   const haystack = [
     bundle.unitCode,
     bundle.variant,
@@ -154,6 +182,7 @@ function matchesSearch(bundle: PaperBundle, tokens: string[]): boolean {
     sub?.code ?? "",
     bundle.qp?.title ?? "",
     bundle.ms?.title ?? "",
+    hasUploaded ? "uploaded 自传 自定义" : "",
   ]
     .join(" ")
     .toLowerCase();
@@ -161,29 +190,37 @@ function matchesSearch(bundle: PaperBundle, tokens: string[]): boolean {
   return tokens.every((tok) => haystack.includes(tok));
 }
 
-export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
+export function queryCatalog(
+  options: CatalogQueryOptions,
+  extraPapers: PaperAsset[] = []
+): CatalogQueryResult {
   const subjectSlug = options.subject && options.subject !== "all" ? options.subject : "all";
   const specFilter = options.spec ?? "all";
   const monthFilter = options.month && options.month !== "all" ? options.month : "all";
   const yearFilter = options.year ?? null;
   const unitFilter = options.unit && options.unit !== "all" ? options.unit.toUpperCase() : "all";
   const docTypeFilter = options.docType && options.docType !== "all" ? options.docType : "all";
+  const onlyUploaded = Boolean(options.onlyUploaded);
   const queryTokens = (options.q ?? "")
     .trim()
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
 
-  // 1. Scope by subject first
+  // Merge custom uploaded papers first so user uploads take priority & pair cleanly with official files
+  const mergedPapers = onlyUploaded
+    ? extraPapers
+    : extraPapers.length > 0
+      ? [...extraPapers, ...catalog.papers]
+      : catalog.papers;
+
   const subjectPapers =
     subjectSlug === "all"
-      ? catalog.papers
-      : catalog.papers.filter((p) => p.subjectSlug === subjectSlug);
+      ? mergedPapers
+      : mergedPapers.filter((p) => p.subjectSlug === subjectSlug);
 
-  // Build bundles for the scoped subject so facets are accurate at bundle level
   const allSubjectBundles = buildBundles(subjectPapers);
 
-  // Compute spec counts before spec filter
   let currentCount = 0;
   let legacyCount = 0;
   for (const b of allSubjectBundles) {
@@ -193,7 +230,6 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
     else legacyCount++;
   }
 
-  // 2. Apply spec + search filter to compute dynamic year/month/unit facets
   const specAndSearchBundles = allSubjectBundles.filter((b) => {
     const sub = SUBJECT_MAP[b.subjectSlug];
     const isCurrent = sub ? b.specYear >= sub.currentSpecYear : true;
@@ -209,14 +245,16 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
     return true;
   });
 
-  // Facets calculated over spec+search matched bundles
   const yearCounts = new Map<number, number>();
   const monthCounts = new Map<ExamMonth, number>([
     ["January", 0],
     ["June", 0],
     ["October", 0],
   ]);
-  const unitCounts = new Map<string, { unitCode: string; unitNameZh: string; unitNameEn: string; level: string; count: number }>();
+  const unitCounts = new Map<
+    string,
+    { unitCode: string; unitNameZh: string; unitNameEn: string; level: string; count: number }
+  >();
 
   for (const b of specAndSearchBundles) {
     yearCounts.set(b.year, (yearCounts.get(b.year) ?? 0) + 1);
@@ -235,7 +273,6 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
     }
   }
 
-  // 3. Apply year, month, unit filters
   const filteredBundles = specAndSearchBundles.filter((b) => {
     if (yearFilter !== null && b.year !== yearFilter) return false;
     if (monthFilter !== "all" && b.month !== monthFilter) return false;
@@ -243,7 +280,6 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
     return true;
   });
 
-  // 4. Group into chronological exam-month sessions (e.g. 2025 June, 2025 January, 2024 October)
   const sessionMap = new Map<string, SessionGroup>();
   let totalFiles = 0;
 
@@ -287,6 +323,7 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
   return {
     totalBundles: filteredBundles.length,
     totalFiles,
+    uploadedFilesCount: extraPapers.length,
     sessions,
     facets: {
       years: Array.from(yearCounts.entries())
@@ -307,11 +344,17 @@ export function queryCatalog(options: CatalogQueryOptions): CatalogQueryResult {
   };
 }
 
-export function getSubjectsWithStats() {
+export function getSubjectsWithStats(extraPapers: PaperAsset[] = []) {
   const statsMap = new Map(catalog.subjects.map((s) => [s.slug, s]));
-  return SUBJECTS.map((meta) => ({
-    ...meta,
-    stats: statsMap.get(meta.slug) ?? {
+  const extraBySub = new Map<string, PaperAsset[]>();
+  for (const p of extraPapers) {
+    const arr = extraBySub.get(p.subjectSlug) ?? [];
+    arr.push(p);
+    extraBySub.set(p.subjectSlug, arr);
+  }
+
+  return SUBJECTS.map((meta) => {
+    const base = statsMap.get(meta.slug) ?? {
       slug: meta.slug,
       totalFiles: 0,
       qpCount: 0,
@@ -322,6 +365,37 @@ export function getSubjectsWithStats() {
       units: [],
       latestYear: null,
       latestMonth: null,
-    },
-  }));
+    };
+    const extras = extraBySub.get(meta.slug) ?? [];
+    if (extras.length === 0) return { ...meta, stats: base };
+
+    // Determine newest year/month across official + uploaded papers
+    let latestYear = base.latestYear;
+    let latestMonth = base.latestMonth;
+    let latestScore =
+      (latestYear ?? 0) * 100 +
+      (latestMonth === "October" ? 10 : latestMonth === "June" ? 6 : latestMonth === "January" ? 1 : 0);
+
+    for (const e of extras) {
+      const score = e.year * 100 + e.monthOrder;
+      if (score > latestScore) {
+        latestScore = score;
+        latestYear = e.year;
+        latestMonth = e.month;
+      }
+    }
+
+    return {
+      ...meta,
+      stats: {
+        ...base,
+        totalFiles: base.totalFiles + extras.length,
+        qpCount: base.qpCount + extras.filter((p) => p.docType === "QP").length,
+        msCount: base.msCount + extras.filter((p) => p.docType === "MS").length,
+        erCount: base.erCount + extras.filter((p) => p.docType === "ER").length,
+        latestYear,
+        latestMonth,
+      },
+    };
+  });
 }

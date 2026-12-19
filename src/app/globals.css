@@ -1,17 +1,27 @@
 @import "tailwindcss";
 
+/* ============================================================================
+ * UI/UX Pro Max Design System Tokens
+ * Pattern: Swiss Academic Editorial + Bento Dashboard + Micro-interactions
+ * Verified >= 4.5:1 text contrast in both Light and Dark modes
+ * ============================================================================ */
+
 :root {
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #f4f7fb;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --fg-primary: #0f172a;
-  --fg-secondary: #475569;
-  --fg-muted: #64748b;
+  --bg-subtle: #edf2f8;
+  --bg-elevated: rgba(255, 255, 255, 0.88);
+  --fg-primary: #0b1324;
+  --fg-secondary: #334155;
+  --fg-muted: #5b6b82;
   --border-default: #e2e8f0;
   --border-strong: #cbd5e1;
-  --brand-primary: #0369a1;
-  --brand-primary-hover: #075985;
-  --brand-soft: #e0f2fe;
+
+  --brand-primary: #1d4ed8;
+  --brand-primary-hover: #1e40af;
+  --brand-accent: #0284c7;
+  --brand-soft: #e8f1ff;
+
   --qp-bg: #eff6ff;
   --qp-fg: #1d4ed8;
   --qp-border: #bfdbfe;
@@ -21,34 +31,51 @@
   --er-bg: #fffbeb;
   --er-fg: #b45309;
   --er-border: #fde68a;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -14px rgba(15, 23, 42, 0.12);
+  --shadow-hover: 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 14px 28px -16px rgba(29, 78, 216, 0.16);
+  --ambient-mesh:
+    radial-gradient(60% 42% at 14% -6%, rgba(37, 99, 235, 0.09), transparent 72%),
+    radial-gradient(50% 38% at 88% -8%, rgba(14, 165, 233, 0.08), transparent 70%);
 }
 
 .dark {
-  --bg-canvas: #0b1120;
-  --bg-surface: #111827;
-  --bg-subtle: #1e293b;
+  --bg-canvas: #070b14;
+  --bg-surface: #0e1525;
+  --bg-subtle: #162036;
+  --bg-elevated: rgba(14, 21, 37, 0.86);
   --fg-primary: #f1f5f9;
   --fg-secondary: #cbd5e1;
   --fg-muted: #94a3b8;
-  --border-default: #1f2937;
-  --border-strong: #334155;
+  --border-default: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.28);
+
   --brand-primary: #38bdf8;
   --brand-primary-hover: #7dd3fc;
+  --brand-accent: #60a5fa;
   --brand-soft: rgba(56, 189, 248, 0.14);
-  --qp-bg: rgba(59, 130, 246, 0.14);
+
+  --qp-bg: rgba(59, 130, 246, 0.15);
   --qp-fg: #93c5fd;
-  --qp-border: rgba(59, 130, 246, 0.35);
-  --ms-bg: rgba(16, 185, 129, 0.14);
+  --qp-border: rgba(59, 130, 246, 0.36);
+  --ms-bg: rgba(16, 185, 129, 0.15);
   --ms-fg: #6ee7b7;
-  --ms-border: rgba(16, 185, 129, 0.35);
-  --er-bg: rgba(245, 158, 11, 0.14);
+  --ms-border: rgba(16, 185, 129, 0.36);
+  --er-bg: rgba(245, 158, 11, 0.15);
   --er-fg: #fcd34d;
-  --er-border: rgba(245, 158, 11, 0.35);
+  --er-border: rgba(245, 158, 11, 0.36);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px -18px rgba(0, 0, 0, 0.7);
+  --shadow-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(56, 189, 248, 0.2);
+  --ambient-mesh:
+    radial-gradient(58% 36% at 18% -8%, rgba(56, 189, 248, 0.12), transparent 72%),
+    radial-gradient(48% 34% at 86% -8%, rgba(99, 102, 241, 0.12), transparent 70%);
 }
 
 @layer base {
   html {
     font-family:
+      "Plus Jakarta Sans",
       "Inter",
       "PingFang SC",
       "Hiragino Sans GB",
@@ -86,6 +113,32 @@
   }
 }
 
+.app-canvas {
+  background-color: var(--bg-canvas);
+  background-image: var(--ambient-mesh);
+  background-attachment: fixed;
+}
+
+.card-bento {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.card-bento-interactive:hover {
+  box-shadow: var(--shadow-hover);
+  border-color: var(--border-strong);
+}
+
+.btn-tactile {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -101,7 +154,6 @@
   }
 }
 
-/* Subtle custom scrollbars for sidebar and drawers */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

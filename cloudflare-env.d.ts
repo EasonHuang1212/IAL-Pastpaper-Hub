@@ -36,6 +36,7 @@ interface R2BucketBinding {
     value: ReadableStream | ArrayBuffer | ArrayBufferView | string,
     options?: R2PutOptions
   ): Promise<unknown>;
+  delete(keys: string | string[]): Promise<void>;
   list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<R2ListResult>;
 }
 
@@ -51,4 +52,6 @@ interface CloudflareEnv {
   R2_MAX_MONTHLY_WRITES?: string;
   R2_MAX_MONTHLY_READS?: string;
   R2_EMERGENCY_STOP?: string;
+  /** Admin passcode required to upload/delete custom papers into R2 */
+  UPLOAD_ADMIN_TOKEN?: string;
 }
