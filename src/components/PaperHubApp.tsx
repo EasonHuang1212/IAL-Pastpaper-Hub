@@ -10,20 +10,22 @@ import {
   CheckCircle2,
   Cloud,
   CloudUpload,
+  Columns2,
   FileText,
-  Filter,
   GraduationCap,
-  Layers,
+  LayoutGrid,
   LayoutList,
+  Layers,
   Leaf,
+  List,
   Loader2,
   Menu,
   Moon,
   RotateCcw,
   Search,
   Snowflake,
+  Sparkles,
   Sun,
-  Trophy,
   X,
 } from "lucide-react";
 import type { CatalogQueryResult, SessionGroup } from "@/lib/catalog";
@@ -32,7 +34,7 @@ import { EXAM_MONTHS, getMonthMeta, SUBJECT_MAP } from "@/lib/subjects";
 import type { DocType, ExamMonth, PaperAsset, PaperBundle } from "@/lib/types";
 import { BasketDrawer } from "./BasketDrawer";
 import { CloudflareGuideModal } from "./CloudflareGuideModal";
-import { LatestSessionHelper } from "./LatestSessionHelper";
+import { LatestSessionModal } from "./LatestSessionModal";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { PdfPreviewModal } from "./PdfPreviewModal";
 import { SessionGroupCard } from "./SessionGroupCard";
@@ -89,6 +91,7 @@ export function PaperHubApp({
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
   const [groupBy, setGroupBy] = useState<"session" | "unit">("session");
+  const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
   const [reloadTick, setReloadTick] = useState<number>(0);
 
   // Data state
@@ -98,7 +101,7 @@ export function PaperHubApp({
   const [subjects, setSubjects] = useState<SubjectWithStats[]>(initialSubjects);
   const [loading, setLoading] = useState<boolean>(false);
 
-  // UI state
+  // UI overlays
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [previewState, setPreviewState] = useState<{
     bundle: PaperBundle;
@@ -109,6 +112,7 @@ export function PaperHubApp({
   const [basketOpen, setBasketOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [latestModalOpen, setLatestModalOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -189,7 +193,7 @@ export function PaperHubApp({
     }, 4200);
   }, []);
 
-  // Multi-select query fetch
+  // Multi-select API query
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -365,7 +369,6 @@ export function PaperHubApp({
     return { total, done, pct };
   }, [result.sessions, practicedKeys]);
 
-  // Group By Unit view using human-friendly `unitDisplay` (no raw codes!)
   const unitGroups = useMemo(() => {
     if (groupBy !== "unit") return [];
     const map = new Map<
@@ -415,7 +418,6 @@ export function PaperHubApp({
     debouncedQuery.length > 0 ||
     onlyUploaded;
 
-  // Options for MultiSelectDropdowns
   const yearOptions = useMemo(
     () =>
       result.facets.years.map((y) => ({
@@ -440,47 +442,54 @@ export function PaperHubApp({
   const hasIasUnits = result.facets.units.some((u) => u.level === "IAS");
   const hasIa2Units = result.facets.units.some((u) => u.level === "IA2");
 
+  // SVG circular mastery ring math
+  const ringRadius = 26;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCirc * (1 - practicedProgress.pct / 100);
+
   return (
     <div className="app-canvas min-h-dvh text-[var(--fg-primary)]">
-      {/* Frosted Glass Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-elevated)] backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2.5 px-4 lg:px-6">
+      {/* Frosted Editorial Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-elevated)] backdrop-blur-2xl">
+        <div className="mx-auto flex h-16 max-w-[1640px] items-center justify-between gap-3 px-4 lg:px-6">
+          {/* Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="打开学科导航菜单"
-              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-primary)] hover:bg-[var(--bg-subtle)] lg:hidden"
+              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-primary)] hover:bg-[var(--bg-subtle)] lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-sky-500 text-white shadow-md">
                 <GraduationCap className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="leading-tight">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-extrabold tracking-tight sm:text-base">
+                  <span className="text-[15px] font-black tracking-tight sm:text-base">
                     IAL PaperHub
                   </span>
-                  <span className="hidden rounded-md bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[var(--brand-primary)] sm:inline">
-                    Edexcel
+                  <span className="hidden rounded-full bg-indigo-500/12 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 sm:inline">
+                    Edexcel Studio
                   </span>
                 </div>
-                <p className="hidden text-[11px] text-[var(--fg-muted)] sm:block">
+                <p className="hidden text-[11px] font-medium text-[var(--fg-muted)] sm:block">
                   培生爱德思 A-Level 真题与个人卷库
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="relative flex-1 max-w-xl">
+          {/* Centered Pill Search Bar */}
+          <div className="relative flex-1 max-w-lg">
             <label htmlFor="paper-search" className="sr-only">
               搜索单元、学科、年份或考试月
             </label>
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--fg-muted)]"
+              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[var(--fg-muted)]"
               aria-hidden="true"
             />
             <input
@@ -489,31 +498,32 @@ export function PaperHubApp({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="搜 Unit 1 / Unit P1、年份、考试月或学科关键词..."
-              className="h-10 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-14 pl-10 text-sm text-[var(--fg-primary)] shadow-2xs placeholder:text-[var(--fg-muted)] transition-shadow focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+              placeholder="搜索 Unit 1 / Unit P1、年份、考季或学科..."
+              className="h-10 w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-14 pl-10 text-sm text-[var(--fg-primary)] shadow-2xs placeholder:text-[var(--fg-muted)] transition-all focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
             />
             {searchInput ? (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
                 aria-label="清空搜索词"
-                className="absolute top-1/2 right-2.5 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-primary)]"
+                className="absolute top-1/2 right-3 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-primary)]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : (
-              <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--fg-muted)] sm:inline">
+              <kbd className="pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-full border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--fg-muted)] sm:inline">
                 /
               </kbd>
             )}
           </div>
 
+          {/* Action Cluster */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
-              className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-600 px-3 text-xs font-bold text-white shadow-xs hover:from-blue-700 hover:to-sky-700 sm:px-3.5"
-              title="上传个人 PDF 试卷并自动识别年份、考试月与单元归类至 R2"
+              className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-blue-600 px-4 text-xs font-bold text-white shadow-sm hover:from-indigo-700 hover:to-blue-700"
+              title="拖入个人 PDF 试卷自动识别归类至 R2"
             >
               <CloudUpload className="h-4 w-4" aria-hidden="true" />
               <span className="hidden md:inline">上传试卷</span>
@@ -521,28 +531,29 @@ export function PaperHubApp({
 
             <button
               type="button"
-              onClick={() => setGuideOpen(true)}
-              className="btn-tactile hidden h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--fg-secondary)] hover:border-blue-500 hover:text-[var(--brand-primary)] xl:inline-flex"
-              title="查看 Cloudflare R2 存储与免费熔断保护状态"
+              onClick={() => setLatestModalOpen(true)}
+              className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--fg-secondary)] hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-300"
+              title="实时检测官网新考季解禁状态 / PaperLords 与全网快捷直达"
             >
-              <Cloud className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-              <span className="max-w-[155px] truncate">{storage.modeLabel}</span>
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <span className="hidden xl:inline">新考季检测</span>
             </button>
 
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              aria-label="Cloudflare 存储与限额保护状态"
-              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:bg-[var(--bg-subtle)] xl:hidden"
+              aria-label="Cloudflare R2 存储与限额熔断状态"
+              title={storage.modeLabel}
+              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-sky-600 hover:border-sky-500/60 dark:text-sky-400"
             >
-              <Cloud className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <Cloud className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={isDark ? "切换到浅色主题" : "切换到深色主题"}
-              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-primary)]"
+              aria-label={isDark ? "切换到明亮象牙白主题" : "切换到午夜极光暗色主题"}
+              className="btn-tactile inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-primary)]"
             >
               {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
@@ -554,12 +565,12 @@ export function PaperHubApp({
             <button
               type="button"
               onClick={() => setBasketOpen(true)}
-              className="btn-tactile relative inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white"
+              className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800 dark:bg-white dark:text-slate-950"
               aria-label={`打开批量下载篮，当前已选 ${basketItems.length} 份文件`}
             >
-              <Archive className="h-4 w-4" aria-hidden="true" />
+              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">下载篮</span>
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-bold tabular-nums dark:bg-slate-950/15">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-bold tabular-nums dark:bg-slate-900/15">
                 {basketItems.length}
               </span>
             </button>
@@ -567,8 +578,8 @@ export function PaperHubApp({
         </div>
       </header>
 
-      {/* Main 2-Column Workbench */}
-      <div className="mx-auto flex max-w-[1600px]">
+      {/* Main Floating Layout */}
+      <div className="mx-auto flex max-w-[1640px]">
         <SubjectSidebar
           subjects={subjects}
           activeSubject={subject}
@@ -588,471 +599,470 @@ export function PaperHubApp({
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <main id="main-content" className="min-w-0 flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-8">
-          {/* Editorial Bento Hero + Multi-Select Filter Deck */}
-          <div className="card-bento relative rounded-3xl">
+        <main id="main-content" className="min-w-0 flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-7 space-y-5">
+          {/* Atmospheric Aurora Subject Hero Banner */}
+          <div
+            className={`glass-dock relative overflow-hidden rounded-[28px] bg-gradient-to-br p-5 sm:p-6 ${
+              onlyUploaded
+                ? "from-violet-600/12 via-purple-500/8 to-fuchsia-500/10"
+                : activeAccent.heroBg
+            }`}
+          >
+            {/* Subtle Decorative Aurora Orb */}
             <div
               aria-hidden="true"
-              className={`h-1.5 w-full rounded-t-3xl bg-gradient-to-r ${
-                onlyUploaded
-                  ? "from-violet-600 via-purple-500 to-fuchsia-500"
-                  : activeAccent.gradient
+              className={`pointer-events-none absolute -top-20 -right-20 h-60 w-60 rounded-full bg-gradient-to-br opacity-20 blur-3xl ${
+                onlyUploaded ? "from-violet-500 to-fuchsia-500" : activeAccent.gradient
               }`}
             />
 
-            <div className="p-5 sm:p-6">
-              <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-                <div className="flex items-start gap-4 min-w-0">
-                  <div
-                    className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md ${
-                      onlyUploaded ? "from-violet-600 to-purple-500" : activeAccent.gradient
-                    }`}
-                  >
-                    <ActiveSubjectIcon className="h-6 w-6" aria-hidden="true" />
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="text-xl font-extrabold tracking-tight text-[var(--fg-primary)] sm:text-2xl">
-                        {onlyUploaded ? (
-                          "我的自传卷库"
-                        ) : activeSubjectMeta ? (
-                          <>
-                            {activeSubjectMeta.nameZh}{" "}
-                            <span className="font-semibold text-[var(--fg-muted)]">
-                              {activeSubjectMeta.nameEn}
-                            </span>
-                          </>
-                        ) : (
-                          "全部 Edexcel IAL 热门学科真题库"
-                        )}
-                      </h1>
-                    </div>
-                    <p className="mt-1 text-sm leading-relaxed text-[var(--fg-secondary)]">
-                      {onlyUploaded
-                        ? "您通过网页上传并由系统自动识别归类的个人试卷与讲义，已同步保存在 Cloudflare R2 存储库中。"
-                        : activeSubjectMeta
-                          ? activeSubjectMeta.descriptionZh
-                          : `已整合 ${subjects.length} 门热门 IAL 学科共 ${summary.totalPapers.toLocaleString()} 份真题、答案与考官报告。`}
-                    </p>
-                  </div>
+            <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-start gap-4 min-w-0">
+                <div
+                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg ${
+                    onlyUploaded ? "from-violet-600 to-purple-500" : activeAccent.gradient
+                  }`}
+                >
+                  <ActiveSubjectIcon className="h-7 w-7" aria-hidden="true" />
                 </div>
 
-                {/* 4 Bento KPI Tiles */}
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:shrink-0">
-                  <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
-                    <div className="text-[11px] font-medium text-[var(--fg-muted)]">匹配套卷</div>
-                    <div className="mt-0.5 text-lg font-extrabold tabular-nums text-[var(--fg-primary)]">
-                      {result.totalBundles}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
-                    <div className="text-[11px] font-medium text-[var(--fg-muted)]">可下载 PDF</div>
-                    <div className="mt-0.5 text-lg font-extrabold tabular-nums text-[var(--brand-primary)]">
-                      {result.totalFiles}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setUploadOpen(true)}
-                    className="btn-tactile cursor-pointer rounded-2xl border border-violet-500/25 bg-violet-500/6 px-3.5 py-2.5 text-left hover:border-violet-500/50 hover:bg-violet-500/12"
-                  >
-                    <div className="flex items-center gap-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
-                      <CloudUpload className="h-3 w-3" aria-hidden="true" />
-                      <span>自传卷库</span>
-                    </div>
-                    <div className="mt-0.5 text-lg font-extrabold tabular-nums text-violet-800 dark:text-violet-200">
-                      {summary.uploadedPapers}
-                    </div>
-                  </button>
-
-                  <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/6 px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      <span className="inline-flex items-center gap-1">
-                        <Trophy className="h-3 w-3" aria-hidden="true" />
-                        <span>已刷进度</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <h1 className="text-2xl font-black tracking-tight text-[var(--fg-primary)] sm:text-[28px]">
+                      {onlyUploaded
+                        ? "我的自传卷库"
+                        : activeSubjectMeta
+                          ? activeSubjectMeta.nameZh
+                          : "全部 IAL 热门学科"}
+                    </h1>
+                    {activeSubjectMeta && (
+                      <span className="text-sm font-semibold text-[var(--fg-muted)] sm:text-base">
+                        {activeSubjectMeta.nameEn}
                       </span>
-                      <span className="tabular-nums">{practicedProgress.pct}%</span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-emerald-500/20">
-                      <div
-                        className="h-full rounded-full bg-emerald-600 transition-all duration-300 dark:bg-emerald-400"
-                        style={{ width: `${practicedProgress.pct}%` }}
-                      />
-                    </div>
-                    <div className="mt-1 text-[10px] font-medium tabular-nums text-emerald-800/80 dark:text-emerald-200/80">
-                      {practicedProgress.done} / {practicedProgress.total} 套
-                    </div>
+                    )}
+                  </div>
+                  <p className="mt-1 max-w-2xl text-sm text-[var(--fg-secondary)]">
+                    {onlyUploaded
+                      ? "您上传并由平台自动识别归类的个人 PDF 试卷库，持久化保存在亚太区 Cloudflare R2。"
+                      : activeSubjectMeta
+                        ? activeSubjectMeta.descriptionZh
+                        : `完整收录 ${subjects.length} 门热门 IAL 学科共 ${summary.totalPapers.toLocaleString()} 份官网公开真题、答案与考官报告。`}
+                  </p>
+
+                  {/* Compact Glass Stat Pills */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)]/90 px-3 py-1 text-xs font-bold tabular-nums text-[var(--fg-primary)] shadow-2xs ring-1 ring-[var(--border-default)]">
+                      <span>{result.totalBundles}</span>
+                      <span className="font-medium text-[var(--fg-muted)]">套真题</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)]/90 px-3 py-1 text-xs font-bold tabular-nums text-[var(--brand-primary)] shadow-2xs ring-1 ring-[var(--border-default)]">
+                      <span>{result.totalFiles}</span>
+                      <span className="font-medium text-[var(--fg-muted)]">份 PDF</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setUploadOpen(true)}
+                      className="btn-tactile inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-violet-500/12 px-3 py-1 text-xs font-bold tabular-nums text-violet-700 ring-1 ring-violet-500/20 hover:bg-violet-500/20 dark:text-violet-300"
+                    >
+                      <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{summary.uploadedPapers} 自传</span>
+                    </button>
                   </div>
                 </div>
               </div>
 
-              {/* Multi-Select Exam Month Switcher */}
-              <div className="mt-5 border-t border-[var(--border-default)] pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div
-                    role="group"
-                    aria-label="按考试月份多选筛选"
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={selectedMonths.length === 0}
-                      onClick={() => setSelectedMonths([])}
-                      className={`btn-tactile inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all ${
-                        selectedMonths.length === 0
-                          ? "bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-950"
-                          : "bg-[var(--bg-subtle)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-                      }`}
-                    >
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>全部考试月</span>
-                      <span className="ml-0.5 opacity-75 tabular-nums">
-                        ({result.facets.months.reduce((acc, m) => acc + m.count, 0)})
-                      </span>
-                    </button>
-
-                    {EXAM_MONTHS.map((m) => {
-                      const count =
-                        result.facets.months.find((x) => x.month === m.value)?.count ?? 0;
-                      const active = selectedMonths.includes(m.value);
-                      const MonthIcon =
-                        m.value === "January" ? Snowflake : m.value === "June" ? Sun : Leaf;
-                      return (
-                        <button
-                          key={m.value}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => toggleMonth(m.value)}
-                          title="支持多选：可同时点击多个考季月"
-                          className={`btn-tactile inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all ${
-                            active
-                              ? "bg-gradient-to-r from-blue-600 to-sky-600 text-white shadow-xs"
-                              : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-blue-500 hover:text-[var(--fg-primary)]"
-                          }`}
-                        >
-                          {active ? (
-                            <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                          ) : (
-                            <MonthIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          <span>{m.labelZh}</span>
-                          <span className="font-normal opacity-80">{m.shortEn}</span>
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                              active
-                                ? "bg-white/20 text-white"
-                                : "bg-[var(--bg-subtle)] text-[var(--fg-muted)]"
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Group View Switcher */}
-                  <div className="inline-flex rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1">
-                    <button
-                      type="button"
-                      onClick={() => setGroupBy("session")}
-                      className={`btn-tactile inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all ${
-                        groupBy === "session"
-                          ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
-                          : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
-                      }`}
-                    >
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>按考季分组</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGroupBy("unit")}
-                      className={`btn-tactile inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all ${
-                        groupBy === "unit"
-                          ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
-                          : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
-                      }`}
-                    >
-                      <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>按 Unit 分组</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Multi-Select Filter Toolbar: Spec + Multi-Year + Multi-Unit + Multi-DocType */}
-                <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--fg-muted)]">
-                    <Filter className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>多选筛选:</span>
+              {/* Animated SVG Circular Revision Mastery Ring */}
+              <div className="flex items-center gap-3.5 self-start rounded-2xl bg-[var(--bg-surface)]/85 px-4 py-3 shadow-sm ring-1 ring-[var(--border-default)] backdrop-blur-md md:self-center shrink-0">
+                <div className="relative flex h-16 w-16 items-center justify-center">
+                  <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5.5"
+                      className="text-slate-200 dark:text-slate-800"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r={ringRadius}
+                      fill="none"
+                      stroke={activeAccent.ringStroke}
+                      strokeWidth="5.5"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCirc}
+                      strokeDashoffset={ringOffset}
+                      className="transition-all duration-500 ease-out"
+                    />
+                  </svg>
+                  <span className="absolute text-xs font-black tabular-nums text-[var(--fg-primary)]">
+                    {practicedProgress.pct}%
                   </span>
-
-                  {!onlyUploaded && (
-                    <div className="inline-flex rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSpec("current");
-                          setSelectedUnits([]);
-                          setSelectedYears([]);
-                        }}
-                        className={`h-8 cursor-pointer rounded-lg px-2.5 font-semibold transition-colors ${
-                          spec === "current"
-                            ? "bg-[var(--bg-surface)] text-[var(--brand-primary)] shadow-2xs"
-                            : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
-                        }`}
-                      >
-                        现行新考纲 ({result.facets.specCounts.current})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSpec("all");
-                          setSelectedUnits([]);
-                        }}
-                        className={`h-8 cursor-pointer rounded-lg px-2.5 font-semibold transition-colors ${
-                          spec === "all"
-                            ? "bg-[var(--bg-surface)] text-[var(--brand-primary)] shadow-2xs"
-                            : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
-                        }`}
-                      >
-                        全部考纲 ({result.facets.specCounts.all})
-                      </button>
-                      {result.facets.specCounts.legacy > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSpec("legacy");
-                            setSelectedUnits([]);
-                            setSelectedYears([]);
-                          }}
-                          className={`h-8 cursor-pointer rounded-lg px-2.5 font-semibold transition-colors ${
-                            spec === "legacy"
-                              ? "bg-[var(--bg-surface)] text-[var(--brand-primary)] shadow-2xs"
-                              : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
-                          }`}
-                        >
-                          旧考纲 ({result.facets.specCounts.legacy})
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Multi-Select Years */}
-                  <MultiSelectDropdown
-                    label="年份"
-                    placeholder={`全部年份 (${result.facets.years.length}年)`}
-                    options={yearOptions}
-                    selected={selectedYears}
-                    onChange={setSelectedYears}
-                    icon={<Calendar className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                  />
-
-                  {/* Multi-Select Units (displays clean Unit 1 / Unit P1, NO raw codes!) */}
-                  <MultiSelectDropdown
-                    label="考试单元"
-                    placeholder={`全部 Unit (${result.facets.units.length}个)`}
-                    options={unitOptions}
-                    selected={selectedUnits}
-                    onChange={setSelectedUnits}
-                    icon={<Layers className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                    maxWidthClass="min-w-[170px]"
-                  />
-
-                  {/* Multi-Select Document Types */}
-                  <MultiSelectDropdown
-                    label="文件类型"
-                    placeholder="全部类型 (QP/MS/ER)"
-                    options={DOC_TYPE_OPTIONS}
-                    selected={selectedDocTypes}
-                    onChange={setSelectedDocTypes}
-                    icon={<FileText className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                  />
-
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="btn-tactile inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-blue-700 hover:bg-[var(--brand-soft)] dark:text-sky-400"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>清空全部筛选</span>
-                    </button>
-                  )}
-
-                  {loading && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--fg-muted)]">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      <span>筛选中...</span>
-                    </span>
-                  )}
                 </div>
-
-                {/* Multi-Select Interactive Unit Chips (Displayed cleanly as Unit 1 / Unit P1) */}
-                {activeSubjectMeta && result.facets.units.length > 0 && (
-                  <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedUnits([])}
-                      className={`btn-tactile cursor-pointer rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
-                        selectedUnits.length === 0
-                          ? "bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950"
-                          : "bg-[var(--bg-subtle)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-                      }`}
-                    >
-                      全部 Unit
-                    </button>
-
-                    {/* Quick Stage Multi-Select (IAS / IA2) */}
-                    {hasIasUnits && hasIa2Units && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => selectLevelUnits("IAS")}
-                          className="btn-tactile cursor-pointer rounded-xl border border-dashed border-sky-400/70 bg-sky-500/6 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/14 dark:text-sky-300"
-                          title="一键多选全部 AS 阶段单元"
-                        >
-                          + 全选 AS 单元
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectLevelUnits("IA2")}
-                          className="btn-tactile cursor-pointer rounded-xl border border-dashed border-indigo-400/70 bg-indigo-500/6 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/14 dark:text-indigo-300"
-                          title="一键多选全部 A2 阶段单元"
-                        >
-                          + 全选 A2 单元
-                        </button>
-                      </>
-                    )}
-
-                    {result.facets.units.map((u) => {
-                      const active = selectedUnits.includes(u.unitDisplay);
-                      return (
-                        <button
-                          key={u.unitDisplay}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => toggleUnit(u.unitDisplay)}
-                          className={`btn-tactile inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${
-                            active
-                              ? "bg-blue-600 text-white shadow-2xs dark:bg-sky-500 dark:text-slate-950"
-                              : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-blue-500 hover:text-[var(--fg-primary)]"
-                          }`}
-                          title={`${u.unitDisplay}: ${u.unitNameEn}（支持点击多选）`}
-                        >
-                          {active && <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />}
-                          <span>{u.unitDisplay}</span>
-                          <span className="text-[11px] font-normal opacity-80">
-                            {u.unitNameZh.slice(0, 10)}
-                          </span>
-                        </button>
-                      );
-                    })}
+                <div>
+                  <div className="text-xs font-bold text-[var(--fg-primary)]">复习刷题进度</div>
+                  <div className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--fg-muted)]">
+                    已刷 {practicedProgress.done} / {practicedProgress.total} 套
                   </div>
-                )}
-
-                {/* Removable Active Filter Summary Chips */}
-                {(selectedYears.length > 0 ||
-                  selectedMonths.length > 0 ||
-                  selectedUnits.length > 0 ||
-                  selectedDocTypes.length > 0) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-default)] pt-3 text-xs">
-                    <span className="text-[11px] font-semibold text-[var(--fg-muted)]">
-                      已选条件:
-                    </span>
-                    {selectedYears.map((y) => (
-                      <button
-                        key={`tag-y-${y}`}
-                        type="button"
-                        onClick={() => setSelectedYears((prev) => prev.filter((x) => x !== y))}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand-primary)] hover:opacity-80"
-                      >
-                        <span>{y}年</span>
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    ))}
-                    {selectedMonths.map((m) => (
-                      <button
-                        key={`tag-m-${m}`}
-                        type="button"
-                        onClick={() => toggleMonth(m)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-teal-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 hover:opacity-80 dark:text-teal-300"
-                      >
-                        <span>{getMonthMeta(m).labelZh}</span>
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    ))}
-                    {selectedUnits.map((u) => (
-                      <button
-                        key={`tag-u-${u}`}
-                        type="button"
-                        onClick={() => toggleUnit(u)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:opacity-80 dark:text-indigo-300"
-                      >
-                        <span>{u}</span>
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    ))}
-                    {selectedDocTypes.map((d) => (
-                      <button
-                        key={`tag-d-${d}`}
-                        type="button"
-                        onClick={() => setSelectedDocTypes((prev) => prev.filter((x) => x !== d))}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 hover:opacity-80 dark:text-amber-300"
-                      >
-                        <span>{d}</span>
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    ))}
+                  <div className="mt-0.5 text-[10px] text-[var(--fg-muted)]">
+                    点击卡片右上角圆圈打卡
                   </div>
-                )}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Latest Session Official Live Check & Outbound Reference Helper */}
-          <div className="mt-4">
-            <LatestSessionHelper
-              subjectSlug={subject}
-              searchQuery={searchInput}
-              selectedUnits={selectedUnits}
-              compact={result.sessions.length > 0}
-            />
+          {/* Sleek Single-Deck Multi-Select Filter Dock */}
+          <div className="glass-dock relative z-20 rounded-[24px] p-4 space-y-3">
+            {/* Row 1: Exam Months Multi-Select + Multi-Select Popover Dropdowns + View Switchers */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Exam Month Multi-Select Segmented Pills */}
+                <div
+                  role="group"
+                  aria-label="考试月多选"
+                  className="inline-flex flex-wrap items-center gap-1 rounded-2xl bg-[var(--bg-subtle)]/80 p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={selectedMonths.length === 0}
+                    onClick={() => setSelectedMonths([])}
+                    className={`btn-tactile inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-3 text-xs font-bold transition-all ${
+                      selectedMonths.length === 0
+                        ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-xs"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    <span>全部考季</span>
+                  </button>
+                  {EXAM_MONTHS.map((m) => {
+                    const count =
+                      result.facets.months.find((x) => x.month === m.value)?.count ?? 0;
+                    const active = selectedMonths.includes(m.value);
+                    const MonthIcon =
+                      m.value === "January" ? Snowflake : m.value === "June" ? Sun : Leaf;
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleMonth(m.value)}
+                        title="点击可多选多个考季"
+                        className={`btn-tactile inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-all ${
+                          active
+                            ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs"
+                            : "text-[var(--fg-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--fg-primary)]"
+                        }`}
+                      >
+                        {active ? (
+                          <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />
+                        ) : (
+                          <MonthIcon className="h-3 w-3 opacity-75" aria-hidden="true" />
+                        )}
+                        <span>{m.labelZh.replace("考季", "")}</span>
+                        <span className="text-[10px] font-medium opacity-75 tabular-nums">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Multi-Select Popovers: Year, Unit, DocType */}
+                <MultiSelectDropdown
+                  label="年份"
+                  placeholder={`年份 (${result.facets.years.length})`}
+                  options={yearOptions}
+                  selected={selectedYears}
+                  onChange={setSelectedYears}
+                  icon={<Calendar className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
+                  maxWidthClass="min-w-[126px]"
+                />
+
+                <MultiSelectDropdown
+                  label="Unit 单元"
+                  placeholder={`Unit 多选 (${result.facets.units.length})`}
+                  options={unitOptions}
+                  selected={selectedUnits}
+                  onChange={setSelectedUnits}
+                  icon={<Layers className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
+                  maxWidthClass="min-w-[144px]"
+                />
+
+                <MultiSelectDropdown
+                  label="文件类型"
+                  placeholder="类型 (QP/MS/ER)"
+                  options={DOC_TYPE_OPTIONS}
+                  selected={selectedDocTypes}
+                  onChange={setSelectedDocTypes}
+                  icon={<FileText className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
+                  maxWidthClass="min-w-[136px]"
+                />
+
+                {!onlyUploaded && result.facets.specCounts.legacy > 0 && (
+                  <div className="inline-flex rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSpec("current");
+                        setSelectedUnits([]);
+                        setSelectedYears([]);
+                      }}
+                      className={`h-8 cursor-pointer rounded-lg px-2.5 font-bold transition-colors ${
+                        spec === "current"
+                          ? "bg-[var(--brand-soft)] text-[var(--brand-primary)]"
+                          : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                      }`}
+                    >
+                      新考纲
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSpec("all");
+                        setSelectedUnits([]);
+                      }}
+                      className={`h-8 cursor-pointer rounded-lg px-2.5 font-bold transition-colors ${
+                        spec === "all"
+                          ? "bg-[var(--brand-soft)] text-[var(--brand-primary)]"
+                          : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                      }`}
+                    >
+                      全部
+                    </button>
+                  </div>
+                )}
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="btn-tactile inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-blue-600 hover:bg-[var(--brand-soft)] dark:text-sky-400"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>清空</span>
+                  </button>
+                )}
+
+                {loading && (
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" aria-label="加载中" />
+                )}
+              </div>
+
+              {/* Right: Card/List Toggle + GroupBy Toggle */}
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-xl bg-[var(--bg-subtle)]/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("grid")}
+                    aria-label="Bento 卡片视图"
+                    title="Bento 卡片网格"
+                    className={`btn-tactile inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-lg transition-all ${
+                      viewLayout === "grid"
+                        ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("list")}
+                    aria-label="紧凑列表视图"
+                    title="紧凑列表"
+                    className={`btn-tactile inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-lg transition-all ${
+                      viewLayout === "list"
+                        ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="inline-flex rounded-xl bg-[var(--bg-subtle)]/80 p-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy("session")}
+                    className={`btn-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 font-bold transition-all ${
+                      groupBy === "session"
+                        ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>按考季</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy("unit")}
+                    className={`btn-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 font-bold transition-all ${
+                      groupBy === "unit"
+                        ? "bg-[var(--bg-surface)] text-[var(--fg-primary)] shadow-2xs"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>按 Unit</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Clean Single-Line Scrollable Multi-Select Unit Strip */}
+            {activeSubjectMeta && result.facets.units.length > 0 && (
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-[var(--border-default)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedUnits([])}
+                  className={`btn-tactile shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                    selectedUnits.length === 0
+                      ? "bg-slate-900 text-white shadow-2xs dark:bg-white dark:text-slate-950"
+                      : "bg-[var(--bg-subtle)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                  }`}
+                >
+                  全部 Unit
+                </button>
+
+                {hasIasUnits && hasIa2Units && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => selectLevelUnits("IAS")}
+                      className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-sky-500/50 bg-sky-500/8 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+                    >
+                      + AS 全部
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => selectLevelUnits("IA2")}
+                      className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-indigo-500/50 bg-indigo-500/8 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
+                    >
+                      + A2 全部
+                    </button>
+                  </>
+                )}
+
+                {result.facets.units.map((u) => {
+                  const active = selectedUnits.includes(u.unitDisplay);
+                  const cleanShortZh = u.unitNameZh.replace(/\s*\(.*$/, "");
+                  return (
+                    <button
+                      key={u.unitDisplay}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleUnit(u.unitDisplay)}
+                      title={`${u.unitDisplay}: ${u.unitNameEn}（点击可多选）`}
+                      className={`btn-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                        active
+                          ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-sm"
+                          : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-blue-500/60 hover:text-[var(--fg-primary)]"
+                      }`}
+                    >
+                      {active && <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />}
+                      <span>{u.unitDisplay}</span>
+                      <span className="text-[11px] font-medium opacity-75">{cleanShortZh}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Removable Active Filter Chips */}
+            {(selectedYears.length > 0 ||
+              selectedMonths.length > 0 ||
+              selectedUnits.length > 0 ||
+              selectedDocTypes.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+                <span className="text-[11px] font-bold text-[var(--fg-muted)]">已选:</span>
+                {selectedYears.map((y) => (
+                  <button
+                    key={`tag-y-${y}`}
+                    type="button"
+                    onClick={() => setSelectedYears((prev) => prev.filter((x) => x !== y))}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-blue-500/12 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 hover:opacity-80 dark:text-sky-300"
+                  >
+                    <span>{y}年</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+                {selectedMonths.map((m) => (
+                  <button
+                    key={`tag-m-${m}`}
+                    type="button"
+                    onClick={() => toggleMonth(m)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-teal-500/12 px-2.5 py-0.5 text-[11px] font-bold text-teal-700 hover:opacity-80 dark:text-teal-300"
+                  >
+                    <span>{getMonthMeta(m).labelZh}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+                {selectedUnits.map((u) => (
+                  <button
+                    key={`tag-u-${u}`}
+                    type="button"
+                    onClick={() => toggleUnit(u)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-500/12 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 hover:opacity-80 dark:text-indigo-300"
+                  >
+                    <span>{u}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+                {selectedDocTypes.map((d) => (
+                  <button
+                    key={`tag-d-${d}`}
+                    type="button"
+                    onClick={() => setSelectedDocTypes((prev) => prev.filter((x) => x !== d))}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-amber-500/14 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 hover:opacity-80 dark:text-amber-300"
+                  >
+                    <span>{d}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Results List */}
-          <div className="mt-4 space-y-4">
+          {/* Past Paper Bento Grid / Sessions */}
+          <div className="space-y-6">
             {result.sessions.length === 0 ? (
-              <div className="card-bento flex flex-col items-center justify-center rounded-3xl border-dashed px-6 py-16 text-center">
+              <div className="glass-dock flex flex-col items-center justify-center rounded-[28px] border-dashed px-6 py-16 text-center">
                 <BookMarked
-                  className="mb-3 h-10 w-10 text-[var(--fg-muted)] opacity-50"
+                  className="mb-3 h-11 w-11 text-[var(--fg-muted)] opacity-45"
                   aria-hidden="true"
                 />
                 <h2 className="text-base font-bold text-[var(--fg-primary)]">
-                  {onlyUploaded ? "您还没有上传过个人试卷" : "当前筛选条件下未找到匹配真题"}
+                  {onlyUploaded ? "您还没有上传过个人试卷" : "当前多选条件下未找到匹配真题"}
                 </h2>
                 <p className="mt-1 max-w-md text-sm text-[var(--fg-muted)]">
                   {onlyUploaded
-                    ? "点击下方按钮上传您手头的 PDF 试卷，系统会自动识别年份、考试月与 Unit 单元并归类存入 R2。"
-                    : "部分学科在特定月份可能未设对应单元考试，您可以放宽多选筛选条件，或上传自己的 PDF 卷子自动归类入库。"}
+                    ? "点击下方按钮拖入 PDF，系统会自动解析学科、年份、考试月与 Unit 并归类存入 R2。"
+                    : "可以点击「新考季检测」查询培生官网解禁状态或站外直达，也可上传您手头的 PDF 试卷自动入库。"}
                 </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setUploadOpen(true)}
-                    className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-600 px-4 text-xs font-bold text-white shadow-xs"
+                    className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-blue-600 px-5 text-xs font-bold text-white shadow-sm"
                   >
                     <CloudUpload className="h-4 w-4" aria-hidden="true" />
                     <span>上传个人试卷</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLatestModalOpen(true)}
+                    className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-bold text-[var(--fg-primary)]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>新考季检测 / 站外搜</span>
                   </button>
                   {!onlyUploaded && (
                     <button
                       type="button"
                       onClick={handleResetFilters}
-                      className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--fg-primary)] hover:bg-[var(--bg-subtle)]"
+                      className="btn-tactile inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--fg-secondary)]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>清空筛选</span>
@@ -1065,7 +1075,8 @@ export function PaperHubApp({
                 <SessionGroupCard
                   key={`${onlyUploaded ? "up" : subject}-${session.sessionKey}`}
                   session={session}
-                  defaultCollapsed={!hasActiveFilters && idx >= 3}
+                  viewLayout={viewLayout}
+                  defaultCollapsed={!hasActiveFilters && idx >= 2}
                   showSubjectBadge={subject === "all" || onlyUploaded}
                   selectedPaperIds={selectedPaperIds}
                   practicedBundleKeys={practicedKeys}
@@ -1077,7 +1088,6 @@ export function PaperHubApp({
                 />
               ))
             ) : (
-              /* Group By Unit View — Clean Unit Labels */
               unitGroups.map((ug) => {
                 const syntheticSession: SessionGroup = {
                   sessionKey: ug.unitDisplay,
@@ -1093,21 +1103,23 @@ export function PaperHubApp({
                 return (
                   <section
                     key={`${ug.unitDisplay}-${ug.bundles[0]?.subjectSlug}`}
-                    className="card-bento overflow-hidden rounded-2xl"
+                    className="card-bento overflow-hidden rounded-[24px]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-subtle)]/55 px-5 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white dark:bg-slate-100 dark:text-slate-950">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-subtle)]/50 px-5 py-3.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className={`rounded-xl px-2.5 py-1 text-xs font-extrabold ring-1 ${activeAccent.unitPill}`}
+                        >
                           {ug.unitDisplay}
                         </span>
                         <span className="text-sm font-bold text-[var(--fg-primary)]">
                           {ug.unitNameZh}
                         </span>
-                        <span className="rounded-md bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--fg-secondary)] ring-1 ring-[var(--border-default)]">
+                        <span className="rounded-lg bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--fg-secondary)] ring-1 ring-[var(--border-default)]">
                           {ug.level}
                         </span>
-                        <span className="text-xs text-[var(--fg-muted)]">
-                          {ug.bundles.length} 套历年真题 ({syntheticSession.qpCount} QP ·{" "}
+                        <span className="text-xs font-medium text-[var(--fg-muted)]">
+                          {ug.bundles.length} 套真题 ({syntheticSession.qpCount} QP ·{" "}
                           {syntheticSession.msCount} MS)
                         </span>
                       </div>
@@ -1124,7 +1136,7 @@ export function PaperHubApp({
                             `${ug.unitDisplay} 历年专题包`
                           );
                         }}
-                        className="btn-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--fg-primary)] hover:border-blue-500 hover:text-[var(--brand-primary)]"
+                        className="btn-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-bold text-[var(--fg-primary)] hover:border-blue-500 hover:text-[var(--brand-primary)]"
                       >
                         <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>打包本单元近 15 套</span>
@@ -1139,14 +1151,14 @@ export function PaperHubApp({
                             className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-[var(--bg-subtle)]/40"
                           >
                             <div className="flex items-center gap-2.5">
-                              <span className="font-mono text-sm font-bold tabular-nums text-[var(--fg-primary)]">
+                              <span className="font-mono text-sm font-extrabold tabular-nums text-[var(--fg-primary)]">
                                 {b.year}
                               </span>
-                              <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--fg-secondary)]">
+                              <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-bold text-[var(--fg-secondary)]">
                                 {mm.labelZh} · {b.month}
                               </span>
                               {b.variant !== "01" && (
-                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                                <span className="rounded-lg bg-violet-500/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-700 dark:text-violet-300">
                                   {b.variant}
                                 </span>
                               )}
@@ -1156,7 +1168,7 @@ export function PaperHubApp({
                                 <a
                                   href={`/api/papers/${b.qp.id}/file?download=1`}
                                   download={b.qp.filename}
-                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--qp-border)] bg-[var(--qp-bg)] px-2.5 text-xs font-semibold text-[var(--qp-fg)] hover:opacity-85"
+                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--qp-border)] bg-[var(--qp-bg)] px-2.5 text-xs font-bold text-[var(--qp-fg)]"
                                 >
                                   QP 试题
                                 </a>
@@ -1165,7 +1177,7 @@ export function PaperHubApp({
                                 <a
                                   href={`/api/papers/${b.ms.id}/file?download=1`}
                                   download={b.ms.filename}
-                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--ms-border)] bg-[var(--ms-bg)] px-2.5 text-xs font-semibold text-[var(--ms-fg)] hover:opacity-85"
+                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--ms-border)] bg-[var(--ms-bg)] px-2.5 text-xs font-bold text-[var(--ms-fg)]"
                                 >
                                   MS 答案
                                 </a>
@@ -1174,7 +1186,7 @@ export function PaperHubApp({
                                 <a
                                   href={`/api/papers/${b.er.id}/file?download=1`}
                                   download={b.er.filename}
-                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--er-border)] bg-[var(--er-bg)] px-2 text-xs font-semibold text-[var(--er-fg)] hover:opacity-85"
+                                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--er-border)] bg-[var(--er-bg)] px-2 text-xs font-bold text-[var(--er-fg)]"
                                 >
                                   ER
                                 </a>
@@ -1184,9 +1196,10 @@ export function PaperHubApp({
                                 onClick={() =>
                                   setPreviewState({ bundle: b, tab: b.qp ? "QP" : "MS" })
                                 }
-                                className="btn-tactile inline-flex h-8 cursor-pointer items-center rounded-xl border border-[var(--border-default)] px-2.5 text-xs font-semibold text-[var(--fg-secondary)] hover:border-blue-500 hover:text-[var(--brand-primary)]"
+                                className="btn-tactile inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[var(--border-default)] px-2.5 text-xs font-semibold text-[var(--fg-secondary)] hover:border-blue-500 hover:text-[var(--brand-primary)]"
                               >
-                                对照预览
+                                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>对照</span>
                               </button>
                             </div>
                           </li>
@@ -1224,6 +1237,14 @@ export function PaperHubApp({
         totalPapers={summary.totalPapers}
       />
 
+      <LatestSessionModal
+        open={latestModalOpen}
+        onClose={() => setLatestModalOpen(false)}
+        subjectSlug={subject}
+        searchQuery={searchInput}
+        selectedUnits={selectedUnits}
+      />
+
       <UploadPaperModal
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
@@ -1247,14 +1268,14 @@ export function PaperHubApp({
         }}
       />
 
-      {/* Live Toast Notification */}
+      {/* Live Toast */}
       <div
         aria-live="polite"
         className="pointer-events-none fixed top-20 right-4 z-50 flex flex-col gap-2"
       >
         {toast && (
           <div
-            className={`pointer-events-auto flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-semibold shadow-xl backdrop-blur-md ${
+            className={`pointer-events-auto flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold shadow-xl backdrop-blur-md ${
               toast.type === "success"
                 ? "border-emerald-500/40 bg-emerald-950/95 text-emerald-100"
                 : toast.type === "error"

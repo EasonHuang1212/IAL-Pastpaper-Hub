@@ -39,9 +39,10 @@ export const SUBJECTS: SubjectMeta[] = [
       WFM02: { unitDisplay: "Unit FP2", nameEn: "Further Pure Mathematics 2", nameZh: "进阶纯数 2", level: "IA2" },
       WFM03: { unitDisplay: "Unit FP3", nameEn: "Further Pure Mathematics 3", nameZh: "进阶纯数 3", level: "IA2" },
       WDM11: { unitDisplay: "Unit D1", nameEn: "Decision Mathematics 1", nameZh: "决策数学 1", level: "IAS" },
-      WMA01: { unitDisplay: "Unit C12", nameEn: "Core Mathematics C12 (Legacy)", nameZh: "核心数学 C12 (旧考纲)", level: "IAS" },
-      WMA02: { unitDisplay: "Unit C34", nameEn: "Core Mathematics C34 (Legacy)", nameZh: "核心数学 C34 (旧考纲)", level: "IA2" },
-      WDM01: { unitDisplay: "Unit D1 (旧)", nameEn: "Decision Mathematics D1 (Legacy)", nameZh: "决策数学 D1 (旧考纲)", level: "IAS" },
+      WMD11: { unitDisplay: "Unit D1", nameEn: "Decision Mathematics 1", nameZh: "决策数学 1", level: "IAS" },
+      WMA01: { unitDisplay: "Unit C12", nameEn: "Core Mathematics C12 (Legacy)", nameZh: "核心数学 C12", level: "IAS" },
+      WMA02: { unitDisplay: "Unit C34", nameEn: "Core Mathematics C34 (Legacy)", nameZh: "核心数学 C34", level: "IA2" },
+      WDM01: { unitDisplay: "Unit D1 (旧)", nameEn: "Decision Mathematics D1 (Legacy)", nameZh: "决策数学 D1", level: "IAS" },
     },
   },
   {
