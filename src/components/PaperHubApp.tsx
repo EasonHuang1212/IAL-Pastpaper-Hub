@@ -8,6 +8,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronRight,
   Cloud,
   CloudUpload,
   Columns2,
@@ -117,6 +118,7 @@ export function PaperHubApp({
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const unitStripRef = useRef<HTMLDivElement>(null);
   const isFirstRender = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -778,27 +780,27 @@ export function PaperHubApp({
                   selected={selectedYears}
                   onChange={setSelectedYears}
                   icon={<Calendar className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                  maxWidthClass="min-w-[126px]"
+                  maxWidthClass="min-w-[106px]"
                 />
 
                 <MultiSelectDropdown
                   label="Unit 单元"
-                  placeholder={`Unit 多选 (${result.facets.units.length})`}
+                  placeholder={`Unit (${result.facets.units.length})`}
                   options={unitOptions}
                   selected={selectedUnits}
                   onChange={setSelectedUnits}
                   icon={<Layers className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                  maxWidthClass="min-w-[144px]"
+                  maxWidthClass="min-w-[116px]"
                 />
 
                 <MultiSelectDropdown
                   label="文件类型"
-                  placeholder="类型 (QP/MS/ER)"
+                  placeholder="类型"
                   options={DOC_TYPE_OPTIONS}
                   selected={selectedDocTypes}
                   onChange={setSelectedDocTypes}
                   icon={<FileText className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-                  maxWidthClass="min-w-[136px]"
+                  maxWidthClass="min-w-[96px]"
                 />
 
                 {!onlyUploaded && result.facets.specCounts.legacy > 0 && (
@@ -911,62 +913,81 @@ export function PaperHubApp({
               </div>
             </div>
 
-            {/* Row 2: Clean Single-Line Scrollable Multi-Select Unit Strip */}
+            {/* Row 2: Clean Single-Line Scrollable Multi-Select Unit Strip with Scroll Cue */}
             {activeSubjectMeta && result.facets.units.length > 0 && (
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-[var(--border-default)] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedUnits([])}
-                  className={`btn-tactile shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                    selectedUnits.length === 0
-                      ? "bg-slate-900 text-white shadow-2xs dark:bg-white dark:text-slate-950"
-                      : "bg-[var(--bg-subtle)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-                  }`}
+              <div className="relative flex items-center gap-1.5 border-t border-[var(--border-default)] pt-3">
+                <div
+                  ref={unitStripRef}
+                  className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto pr-8"
                 >
-                  全部 Unit
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUnits([])}
+                    className={`btn-tactile shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                      selectedUnits.length === 0
+                        ? "bg-slate-900 text-white shadow-2xs dark:bg-white dark:text-slate-950"
+                        : "bg-[var(--bg-subtle)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                    }`}
+                  >
+                    全部 Unit
+                  </button>
 
-                {hasIasUnits && hasIa2Units && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => selectLevelUnits("IAS")}
-                      className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-sky-500/50 bg-sky-500/8 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
-                    >
-                      + AS 全部
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => selectLevelUnits("IA2")}
-                      className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-indigo-500/50 bg-indigo-500/8 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
-                    >
-                      + A2 全部
-                    </button>
-                  </>
+                  {hasIasUnits && hasIa2Units && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => selectLevelUnits("IAS")}
+                        className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-sky-500/50 bg-sky-500/8 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+                      >
+                        + AS 全部
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectLevelUnits("IA2")}
+                        className="btn-tactile shrink-0 cursor-pointer rounded-full border border-dashed border-indigo-500/50 bg-indigo-500/8 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
+                      >
+                        + A2 全部
+                      </button>
+                    </>
+                  )}
+
+                  {result.facets.units.map((u) => {
+                    const active = selectedUnits.includes(u.unitDisplay);
+                    const cleanShortZh = u.unitNameZh.replace(/\s*\(.*$/, "");
+                    return (
+                      <button
+                        key={u.unitDisplay}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleUnit(u.unitDisplay)}
+                        title={`${u.unitDisplay}: ${u.unitNameEn}（点击可多选）`}
+                        className={`btn-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                          active
+                            ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-sm"
+                            : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-blue-500/60 hover:text-[var(--fg-primary)]"
+                        }`}
+                      >
+                        {active && <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />}
+                        <span>{u.unitDisplay}</span>
+                        <span className="text-[11px] font-medium opacity-75">{cleanShortZh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {result.facets.units.length > 7 && (
+                  <button
+                    type="button"
+                    aria-label="向右查看更多 Unit 单元"
+                    title="查看更多 Unit"
+                    onClick={() => {
+                      unitStripRef.current?.scrollBy({ left: 260, behavior: "smooth" });
+                    }}
+                    className="btn-tactile shrink-0 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] shadow-xs hover:border-blue-500 hover:text-[var(--brand-primary)]"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 )}
-
-                {result.facets.units.map((u) => {
-                  const active = selectedUnits.includes(u.unitDisplay);
-                  const cleanShortZh = u.unitNameZh.replace(/\s*\(.*$/, "");
-                  return (
-                    <button
-                      key={u.unitDisplay}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleUnit(u.unitDisplay)}
-                      title={`${u.unitDisplay}: ${u.unitNameEn}（点击可多选）`}
-                      className={`btn-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                        active
-                          ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-sm"
-                          : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-blue-500/60 hover:text-[var(--fg-primary)]"
-                      }`}
-                    >
-                      {active && <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />}
-                      <span>{u.unitDisplay}</span>
-                      <span className="text-[11px] font-medium opacity-75">{cleanShortZh}</span>
-                    </button>
-                  );
-                })}
               </div>
             )}
 
