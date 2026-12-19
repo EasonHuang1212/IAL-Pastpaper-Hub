@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ial-pastpaper-hub",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "r2_buckets": [
+    {
+      "binding": "PAPERS_BUCKET",
+      "bucket_name": "ial-pastpapers"
+    }
+  ],
+  "vars": {
+    "STORAGE_MODE": "r2",
+    "AUTO_CACHE_TO_R2": "true",
+    "R2_MAX_STORAGE_MB": "8500",
+    "R2_MAX_SINGLE_FILE_MB": "20",
+    "R2_MAX_MONTHLY_WRITES": "80000",
+    "R2_MAX_MONTHLY_READS": "500000",
+    "R2_EMERGENCY_STOP": "false"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}

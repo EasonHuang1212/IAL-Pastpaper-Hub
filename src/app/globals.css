@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --fg-primary: #0f172a;
+  --fg-secondary: #475569;
+  --fg-muted: #64748b;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --brand-primary: #0369a1;
+  --brand-primary-hover: #075985;
+  --brand-soft: #e0f2fe;
+  --qp-bg: #eff6ff;
+  --qp-fg: #1d4ed8;
+  --qp-border: #bfdbfe;
+  --ms-bg: #ecfdf5;
+  --ms-fg: #047857;
+  --ms-border: #a7f3d0;
+  --er-bg: #fffbeb;
+  --er-fg: #b45309;
+  --er-border: #fde68a;
+}
+
+.dark {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --fg-primary: #f1f5f9;
+  --fg-secondary: #cbd5e1;
+  --fg-muted: #94a3b8;
+  --border-default: #1f2937;
+  --border-strong: #334155;
+  --brand-primary: #38bdf8;
+  --brand-primary-hover: #7dd3fc;
+  --brand-soft: rgba(56, 189, 248, 0.14);
+  --qp-bg: rgba(59, 130, 246, 0.14);
+  --qp-fg: #93c5fd;
+  --qp-border: rgba(59, 130, 246, 0.35);
+  --ms-bg: rgba(16, 185, 129, 0.14);
+  --ms-fg: #6ee7b7;
+  --ms-border: rgba(16, 185, 129, 0.35);
+  --er-bg: rgba(245, 158, 11, 0.14);
+  --er-fg: #fcd34d;
+  --er-border: rgba(245, 158, 11, 0.35);
+}
+
+@layer base {
+  html {
+    font-family:
+      "Inter",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Noto Sans SC",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--fg-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  code,
+  kbd,
+  .font-mono {
+    font-family:
+      "JetBrains Mono",
+      "Cascadia Mono",
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle custom scrollbars for sidebar and drawers */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
