@@ -1,6 +1,6 @@
 import rawCatalog from "@/data/catalog.json";
 import { loadCustomPapers } from "./custom-catalog";
-import { EXAM_MONTHS, SUBJECT_MAP, SUBJECTS, getUnitMeta } from "./subjects";
+import { EXAM_MONTHS, getUnitDisplayLabel, getUnitMeta, SUBJECT_MAP, SUBJECTS } from "./subjects";
 import type {
   CatalogIndex,
   DocType,
@@ -76,13 +76,22 @@ export interface SessionGroup {
 
 export interface CatalogQueryOptions {
   subject?: string; // subject slug or "all"
-  year?: number | null;
-  month?: ExamMonth | "all";
-  unit?: string; // unitCode or "all"
+  years?: number[]; // multi-select years (empty = all)
+  months?: ExamMonth[]; // multi-select exam months (empty = all)
+  units?: string[]; // multi-select unitDisplay OR unitCode values (empty = all)
+  docTypes?: DocType[]; // multi-select doc types (empty = all)
   spec?: "current" | "legacy" | "all";
-  docType?: DocType | "all";
   q?: string;
   onlyUploaded?: boolean;
+}
+
+export interface UnitFacetItem {
+  /** Human-readable Unit key used for display & multi-select (e.g. "Unit 1", "Unit P1") */
+  unitDisplay: string;
+  unitNameZh: string;
+  unitNameEn: string;
+  level: string;
+  count: number;
 }
 
 export interface CatalogQueryResult {
@@ -93,16 +102,48 @@ export interface CatalogQueryResult {
   facets: {
     years: { year: number; count: number }[];
     months: { month: ExamMonth; count: number }[];
-    units: {
-      unitCode: string;
-      unitNameZh: string;
-      unitNameEn: string;
-      level: string;
-      count: number;
-    }[];
+    units: UnitFacetItem[];
     specCounts: { current: number; legacy: number; all: number };
   };
   activeSubjectStats: SubjectStats | null;
+}
+
+const UNIT_SORT_PRIORITY = [
+  "Unit 1",
+  "Unit 2",
+  "Unit 3",
+  "Unit 4",
+  "Unit 5",
+  "Unit 6",
+  "Unit P1",
+  "Unit P2",
+  "Unit P3",
+  "Unit P4",
+  "Unit S1",
+  "Unit S2",
+  "Unit S3",
+  "Unit S4",
+  "Unit M1",
+  "Unit M2",
+  "Unit M3",
+  "Unit M4",
+  "Unit M5",
+  "Unit FP1",
+  "Unit FP2",
+  "Unit FP3",
+  "Unit D1",
+  "Unit D2",
+  "Unit C12",
+  "Unit C34",
+  "Unit C1",
+  "Unit C2",
+  "Unit C3",
+  "Unit C4",
+];
+
+function unitSortRank(display: string): number {
+  const idx = UNIT_SORT_PRIORITY.indexOf(display);
+  return idx === -1 ? 999 : idx;
 }
 
 function buildBundles(papers: PaperAsset[]): PaperBundle[] {
@@ -113,14 +154,16 @@ function buildBundles(papers: PaperAsset[]): PaperBundle[] {
     let bundle = bundleMap.get(bundleKey);
     if (!bundle) {
       const unitMeta = getUnitMeta(p.subjectSlug, p.unitCode);
+      const unitDisplay = getUnitDisplayLabel(p.subjectSlug, p.unitCode, p.title);
       bundle = {
         bundleKey,
         subjectSlug: p.subjectSlug,
         specYear: p.specYear,
         unitCode: p.unitCode,
+        unitDisplay,
         variant: p.variant,
-        unitLabel: unitMeta?.nameEn || p.unitLabel || p.unitCode,
-        unitNameZh: unitMeta?.nameZh || p.unitLabel || p.unitCode,
+        unitLabel: unitMeta?.nameEn || p.unitLabel || unitDisplay,
+        unitNameZh: unitMeta?.nameZh || p.unitLabel || unitDisplay,
         level: unitMeta?.level ?? "IAL",
         year: p.year,
         month: p.month,
@@ -147,7 +190,10 @@ function buildBundles(papers: PaperAsset[]): PaperBundle[] {
     if (b.year !== a.year) return b.year - a.year;
     if (b.monthOrder !== a.monthOrder) return b.monthOrder - a.monthOrder;
     if (a.subjectSlug !== b.subjectSlug) return a.subjectSlug.localeCompare(b.subjectSlug);
-    if (a.unitCode !== b.unitCode) return a.unitCode.localeCompare(b.unitCode);
+    const ra = unitSortRank(a.unitDisplay);
+    const rb = unitSortRank(b.unitDisplay);
+    if (ra !== rb) return ra - rb;
+    if (a.unitDisplay !== b.unitDisplay) return a.unitDisplay.localeCompare(b.unitDisplay);
     return a.variant.localeCompare(b.variant);
   });
 }
@@ -168,7 +214,8 @@ function matchesSearch(bundle: PaperBundle, tokens: string[]): boolean {
     bundle.others.some((o) => o.source === "uploaded");
 
   const haystack = [
-    bundle.unitCode,
+    bundle.unitDisplay,
+    bundle.unitCode, // Keep raw code searchable behind the scenes
     bundle.variant,
     bundle.unitLabel,
     bundle.unitNameZh,
@@ -196,10 +243,10 @@ export function queryCatalog(
 ): CatalogQueryResult {
   const subjectSlug = options.subject && options.subject !== "all" ? options.subject : "all";
   const specFilter = options.spec ?? "all";
-  const monthFilter = options.month && options.month !== "all" ? options.month : "all";
-  const yearFilter = options.year ?? null;
-  const unitFilter = options.unit && options.unit !== "all" ? options.unit.toUpperCase() : "all";
-  const docTypeFilter = options.docType && options.docType !== "all" ? options.docType : "all";
+  const yearSet = new Set(options.years ?? []);
+  const monthSet = new Set(options.months ?? []);
+  const unitSet = new Set((options.units ?? []).map((u) => u.trim().toLowerCase()));
+  const docTypeSet = new Set(options.docTypes ?? []);
   const onlyUploaded = Boolean(options.onlyUploaded);
   const queryTokens = (options.q ?? "")
     .trim()
@@ -207,7 +254,6 @@ export function queryCatalog(
     .split(/\s+/)
     .filter(Boolean);
 
-  // Merge custom uploaded papers first so user uploads take priority & pair cleanly with official files
   const mergedPapers = onlyUploaded
     ? extraPapers
     : extraPapers.length > 0
@@ -236,35 +282,35 @@ export function queryCatalog(
     if (specFilter === "current" && !isCurrent) return false;
     if (specFilter === "legacy" && isCurrent) return false;
     if (!matchesSearch(b, queryTokens)) return false;
-    if (docTypeFilter !== "all") {
-      if (docTypeFilter === "QP" && !b.qp) return false;
-      if (docTypeFilter === "MS" && !b.ms) return false;
-      if (docTypeFilter === "ER" && !b.er) return false;
-      if (docTypeFilter === "OTHER" && b.others.length === 0) return false;
+    if (docTypeSet.size > 0) {
+      const hasAny =
+        (docTypeSet.has("QP") && Boolean(b.qp)) ||
+        (docTypeSet.has("MS") && Boolean(b.ms)) ||
+        (docTypeSet.has("ER") && Boolean(b.er)) ||
+        (docTypeSet.has("OTHER") && b.others.length > 0);
+      if (!hasAny) return false;
     }
     return true;
   });
 
+  // Compute dynamic facets by human-friendly `unitDisplay` (merging legacy + current Unit 1 cleanly!)
   const yearCounts = new Map<number, number>();
   const monthCounts = new Map<ExamMonth, number>([
     ["January", 0],
     ["June", 0],
     ["October", 0],
   ]);
-  const unitCounts = new Map<
-    string,
-    { unitCode: string; unitNameZh: string; unitNameEn: string; level: string; count: number }
-  >();
+  const unitCounts = new Map<string, UnitFacetItem>();
 
   for (const b of specAndSearchBundles) {
     yearCounts.set(b.year, (yearCounts.get(b.year) ?? 0) + 1);
     monthCounts.set(b.month, (monthCounts.get(b.month) ?? 0) + 1);
-    const existingUnit = unitCounts.get(b.unitCode);
+    const existingUnit = unitCounts.get(b.unitDisplay);
     if (existingUnit) {
       existingUnit.count++;
     } else {
-      unitCounts.set(b.unitCode, {
-        unitCode: b.unitCode,
+      unitCounts.set(b.unitDisplay, {
+        unitDisplay: b.unitDisplay,
         unitNameZh: b.unitNameZh,
         unitNameEn: b.unitLabel,
         level: b.level,
@@ -273,10 +319,17 @@ export function queryCatalog(
     }
   }
 
+  // Apply multi-select year, month, and unit filters
   const filteredBundles = specAndSearchBundles.filter((b) => {
-    if (yearFilter !== null && b.year !== yearFilter) return false;
-    if (monthFilter !== "all" && b.month !== monthFilter) return false;
-    if (unitFilter !== "all" && b.unitCode !== unitFilter) return false;
+    if (yearSet.size > 0 && !yearSet.has(b.year)) return false;
+    if (monthSet.size > 0 && !monthSet.has(b.month)) return false;
+    if (
+      unitSet.size > 0 &&
+      !unitSet.has(b.unitDisplay.toLowerCase()) &&
+      !unitSet.has(b.unitCode.toLowerCase())
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -333,7 +386,12 @@ export function queryCatalog(
         month: m.value,
         count: monthCounts.get(m.value) ?? 0,
       })),
-      units: Array.from(unitCounts.values()).sort((a, b) => a.unitCode.localeCompare(b.unitCode)),
+      units: Array.from(unitCounts.values()).sort((a, b) => {
+        const ra = unitSortRank(a.unitDisplay);
+        const rb = unitSortRank(b.unitDisplay);
+        if (ra !== rb) return ra - rb;
+        return a.unitDisplay.localeCompare(b.unitDisplay);
+      }),
       specCounts: {
         current: currentCount,
         legacy: legacyCount,
@@ -369,12 +427,17 @@ export function getSubjectsWithStats(extraPapers: PaperAsset[] = []) {
     const extras = extraBySub.get(meta.slug) ?? [];
     if (extras.length === 0) return { ...meta, stats: base };
 
-    // Determine newest year/month across official + uploaded papers
     let latestYear = base.latestYear;
     let latestMonth = base.latestMonth;
     let latestScore =
       (latestYear ?? 0) * 100 +
-      (latestMonth === "October" ? 10 : latestMonth === "June" ? 6 : latestMonth === "January" ? 1 : 0);
+      (latestMonth === "October"
+        ? 10
+        : latestMonth === "June"
+          ? 6
+          : latestMonth === "January"
+            ? 1
+            : 0);
 
     for (const e of extras) {
       const score = e.year * 100 + e.monthOrder;

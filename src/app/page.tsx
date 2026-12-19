@@ -19,10 +19,10 @@ export default async function HomePage() {
     {
       subject: defaultSubject,
       spec: "current",
-      month: "all",
-      year: null,
-      unit: "all",
-      docType: "all",
+      months: [],
+      years: [],
+      units: [],
+      docTypes: [],
       q: "",
     },
     customPapers

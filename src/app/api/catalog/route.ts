@@ -9,25 +9,40 @@ export const dynamic = "force-dynamic";
 const VALID_MONTHS = new Set<ExamMonth>(["January", "June", "October"]);
 const VALID_DOC_TYPES = new Set<DocType>(["QP", "MS", "ER", "OTHER"]);
 
+function parseCsvParam(raw: string | null): string[] {
+  if (!raw || raw === "all") return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && s !== "all");
+}
+
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const subject = sp.get("subject") || "mathematics";
-  const yearParam = sp.get("year");
-  const parsedYear = yearParam && yearParam !== "all" ? Number(yearParam) : null;
-  const monthParam = sp.get("month") || "all";
-  const month: ExamMonth | "all" = VALID_MONTHS.has(monthParam as ExamMonth)
-    ? (monthParam as ExamMonth)
-    : "all";
-  const unit = sp.get("unit") || "all";
+
+  // Multi-select years (`years=2025,2024` or legacy `year=2025`)
+  const yearsRaw = parseCsvParam(sp.get("years") ?? sp.get("year"));
+  const years = yearsRaw.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+
+  // Multi-select exam months (`months=January,October` or legacy `month=January`)
+  const monthsRaw = parseCsvParam(sp.get("months") ?? sp.get("month"));
+  const months = monthsRaw.filter((m): m is ExamMonth => VALID_MONTHS.has(m as ExamMonth));
+
+  // Multi-select units (`units=Unit 1,Unit 2` or legacy `unit=WPH11`)
+  const units = parseCsvParam(sp.get("units") ?? sp.get("unit"));
+
+  // Multi-select doc types (`docTypes=QP,MS` or legacy `docType=QP`)
+  const docTypesRaw = parseCsvParam(sp.get("docTypes") ?? sp.get("docType")).map((d) =>
+    d.toUpperCase()
+  );
+  const docTypes = docTypesRaw.filter((d): d is DocType => VALID_DOC_TYPES.has(d as DocType));
+
   const specParam = sp.get("spec") || "current";
   const spec =
     specParam === "current" || specParam === "legacy" || specParam === "all"
       ? specParam
       : "current";
-  const docTypeParam = (sp.get("docType") || "all").toUpperCase();
-  const docType: DocType | "all" = VALID_DOC_TYPES.has(docTypeParam as DocType)
-    ? (docTypeParam as DocType)
-    : "all";
   const q = sp.get("q") || "";
   const onlyUploaded = sp.get("uploaded") === "1";
 
@@ -39,11 +54,11 @@ export async function GET(request: NextRequest) {
   const result = queryCatalog(
     {
       subject,
-      year: Number.isFinite(parsedYear) ? parsedYear : null,
-      month,
-      unit,
+      years,
+      months,
+      units,
+      docTypes,
       spec,
-      docType,
       q,
       onlyUploaded,
     },

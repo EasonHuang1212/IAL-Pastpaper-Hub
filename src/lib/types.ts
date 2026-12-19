@@ -15,7 +15,10 @@ export interface SubjectMeta {
   category: SubjectCategory;
   accent: string; // Tailwind color token key
   descriptionZh: string;
-  units: Record<string, { nameEn: string; nameZh: string; level: "IAS" | "IA2" | "IAL" }>;
+  units: Record<
+    string,
+    { unitDisplay: string; nameEn: string; nameZh: string; level: "IAS" | "IA2" | "IAL" }
+  >;
 }
 
 export interface PaperAsset {
@@ -63,6 +66,8 @@ export interface PaperBundle {
   subjectSlug: string;
   specYear: number;
   unitCode: string;
+  /** Human-readable Unit display label (e.g. "Unit 1", "Unit P1", "Unit S2") */
+  unitDisplay: string;
   variant: string;
   unitLabel: string;
   unitNameZh: string;

@@ -114,8 +114,8 @@ export function SessionGroupCard({
       const variantSuffix = bundle.variant !== "01" ? `_${bundle.variant}` : "";
       await onDownloadZip(
         items,
-        `${bundle.unitCode}${variantSuffix}_${bundle.year}_${bundle.month}_QP_MS`,
-        `${bundle.unitCode} (${bundle.year} ${monthMeta.shortEn})`
+        `${bundle.unitDisplay.replace(/\s+/g, "_")}${variantSuffix}_${bundle.year}_${bundle.month}_QP_MS`,
+        `${bundle.unitDisplay} (${bundle.year} ${monthMeta.shortEn})`
       );
     } finally {
       setPackingBundleKey(null);
@@ -227,7 +227,7 @@ export function SessionGroupCard({
                     type="button"
                     role="checkbox"
                     aria-checked={allPairSelected ? true : somePairSelected ? "mixed" : false}
-                    aria-label={`勾选 ${bundle.unitCode} ${bundle.year} ${bundle.month} 加入批量下载篮`}
+                    aria-label={`勾选 ${bundle.unitDisplay} ${bundle.year} ${bundle.month} 加入批量下载篮`}
                     onClick={() => onTogglePapers(pairPapers)}
                     disabled={pairPapers.length === 0}
                     className={`btn-tactile mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
@@ -247,7 +247,7 @@ export function SessionGroupCard({
                     type="button"
                     onClick={() => onTogglePracticed(bundle.bundleKey)}
                     aria-pressed={isPracticed}
-                    aria-label={isPracticed ? `取消标记 ${bundle.unitCode} 为已刷` : `标记 ${bundle.unitCode} 为已刷`}
+                    aria-label={isPracticed ? `取消标记 ${bundle.unitDisplay} 为已刷` : `标记 ${bundle.unitDisplay} 为已刷`}
                     title={isPracticed ? "已刷完（点击取消）" : "标记为已刷完"}
                     className={`btn-tactile mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
                       isPracticed
@@ -264,8 +264,8 @@ export function SessionGroupCard({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wide text-white dark:bg-slate-100 dark:text-slate-950">
-                        {bundle.unitCode}
+                      <span className="inline-flex items-center rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold tracking-wide text-white dark:bg-slate-100 dark:text-slate-950">
+                        {bundle.unitDisplay}
                       </span>
 
                       {bundle.variant && bundle.variant !== "01" && (

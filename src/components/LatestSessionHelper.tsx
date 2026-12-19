@@ -39,7 +39,7 @@ interface OfficialCheckResponse {
 interface LatestSessionHelperProps {
   subjectSlug: string;
   searchQuery: string;
-  selectedUnit: string;
+  selectedUnits: string[];
   compact?: boolean;
 }
 
@@ -60,7 +60,7 @@ const PAPERLORDS_LINKS: Record<string, string> = {
 export function LatestSessionHelper({
   subjectSlug,
   searchQuery,
-  selectedUnit,
+  selectedUnits,
   compact = false,
 }: LatestSessionHelperProps) {
   const [checking, setChecking] = useState(false);
@@ -74,7 +74,7 @@ export function LatestSessionHelper({
   const keywordParts = [
     "Pearson Edexcel IAL",
     subjectMeta?.nameEn || "",
-    selectedUnit !== "all" ? selectedUnit : "",
+    selectedUnits.length > 0 ? selectedUnits.join(" ") : "",
     searchQuery.trim() || "2026",
     "past paper mark scheme pdf",
   ].filter(Boolean);

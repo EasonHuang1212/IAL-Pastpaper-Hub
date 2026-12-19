@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Archive, Loader2, Trash2, X } from "lucide-react";
-import { SUBJECT_MAP } from "@/lib/subjects";
+import { getUnitDisplayLabel, SUBJECT_MAP } from "@/lib/subjects";
 import type { PaperAsset } from "@/lib/types";
 
 interface BasketDrawerProps {
@@ -136,6 +136,7 @@ export function BasketDrawer({
                 <ul className="space-y-2">
                   {items.map((item) => {
                     const sub = SUBJECT_MAP[item.subjectSlug];
+                    const unitDisp = getUnitDisplayLabel(item.subjectSlug, item.unitCode, item.title);
                     return (
                       <li
                         key={item.id}
@@ -143,8 +144,8 @@ export function BasketDrawer({
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-xs font-semibold text-[var(--fg-primary)]">
-                              {item.unitCode}
+                            <span className="text-xs font-bold text-[var(--fg-primary)]">
+                              {unitDisp}
                             </span>
                             <span
                               className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${

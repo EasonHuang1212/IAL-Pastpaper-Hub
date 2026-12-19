@@ -50,14 +50,14 @@ export function PdfPreviewModal({ bundle, initialTab, onClose }: PdfPreviewModal
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`${bundle.unitCode} ${bundle.year} ${bundle.month} 在线预览`}
+      aria-label={`${bundle.unitDisplay} ${bundle.year} ${bundle.month} 在线预览`}
     >
       <div className="flex h-[94dvh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
         {/* Modal Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white dark:bg-slate-200 dark:text-slate-950">
-              {bundle.unitCode}
+            <span className="rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white dark:bg-slate-200 dark:text-slate-950">
+              {bundle.unitDisplay}
               {bundle.variant !== "01" ? ` (${bundle.variant})` : ""}
             </span>
             <h2 className="truncate text-sm font-semibold text-[var(--fg-primary)]">

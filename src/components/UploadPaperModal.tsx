@@ -23,7 +23,7 @@ import {
   parsePaperFilename,
   type ParsedPaperMeta,
 } from "@/lib/paper-parser";
-import { EXAM_MONTHS, SUBJECT_MAP, SUBJECTS } from "@/lib/subjects";
+import { EXAM_MONTHS, getUnitDisplayLabel, SUBJECT_MAP, SUBJECTS } from "@/lib/subjects";
 import type { DocType, ExamMonth, PaperAsset } from "@/lib/types";
 
 interface UploadPaperModalProps {
@@ -568,19 +568,39 @@ export function UploadPaperModal({
                             </label>
 
                             <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-muted)]">
-                              <span>单元代码</span>
-                              <input
-                                type="text"
+                              <span>考试单元</span>
+                              <select
                                 disabled={item.status === "done" || uploading}
                                 value={item.unitCode}
                                 onChange={(e) =>
                                   updateQueuedItem(item.localId, {
-                                    unitCode: e.target.value.toUpperCase(),
+                                    unitCode: e.target.value,
                                   })
                                 }
-                                placeholder="WMA11"
-                                className="h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 font-mono text-xs font-semibold text-[var(--fg-primary)]"
-                              />
+                                className="h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs font-semibold text-[var(--fg-primary)]"
+                              >
+                                {(() => {
+                                  const subMeta = SUBJECT_MAP[item.subjectSlug];
+                                  const entries = Object.entries(subMeta?.units ?? {}).filter(
+                                    ([code]) => !/^W[A-Z]{2}0\d$/.test(code) || subMeta?.currentSpecYear !== 2018
+                                  );
+                                  const hasCurrent = entries.some(([c]) => c === item.unitCode);
+                                  return (
+                                    <>
+                                      {!hasCurrent && (
+                                        <option value={item.unitCode}>
+                                          {getUnitDisplayLabel(item.subjectSlug, item.unitCode)}
+                                        </option>
+                                      )}
+                                      {entries.map(([code, u]) => (
+                                        <option key={code} value={code}>
+                                          {u.unitDisplay} · {u.nameZh}
+                                        </option>
+                                      ))}
+                                    </>
+                                  );
+                                })()}
+                              </select>
                             </label>
 
                             <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-muted)]">
@@ -632,6 +652,7 @@ export function UploadPaperModal({
                 <ul className="space-y-2.5">
                   {uploadedList.map((p) => {
                     const sub = SUBJECT_MAP[p.subjectSlug];
+                    const unitDisp = getUnitDisplayLabel(p.subjectSlug, p.unitCode, p.title);
                     return (
                       <li
                         key={p.id}
@@ -639,8 +660,8 @@ export function UploadPaperModal({
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-white dark:bg-slate-200 dark:text-slate-950">
-                              {p.unitCode}
+                            <span className="rounded-md bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white dark:bg-slate-200 dark:text-slate-950">
+                              {unitDisp}
                             </span>
                             <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800 dark:bg-violet-950 dark:text-violet-300">
                               {p.year} {p.month}
