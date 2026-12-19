@@ -7,9 +7,6 @@ interface CFRuntimeContext {
   env?: CloudflareEnv;
 }
 
-let memoryCache: PaperAsset[] | null = null;
-let memoryCacheAt = 0;
-
 function isCloudflareWorkersRuntime(): boolean {
   return (
     typeof navigator !== "undefined" &&
@@ -26,36 +23,24 @@ async function getSafeCF(): Promise<CFRuntimeContext> {
   }
 }
 
-export function invalidateCustomCatalogCache() {
-  memoryCache = null;
-  memoryCacheAt = 0;
-}
-
+/**
+ * Always reads fresh `_custom/catalog.json` from Cloudflare R2 (strong read-after-write
+ * consistency across all Worker isolates; avoids stale per-isolate memory cache after uploads).
+ */
 export async function loadCustomPapers(): Promise<PaperAsset[]> {
-  const now = Date.now();
-  if (memoryCache && now - memoryCacheAt < 15_000) {
-    return memoryCache;
-  }
-
   const { env } = await getSafeCF();
 
-  // 1. Read from Cloudflare R2 binding
+  // 1. Read directly from Cloudflare R2 binding
   if (env?.PAPERS_BUCKET) {
     try {
       const obj = await env.PAPERS_BUCKET.get(CUSTOM_CATALOG_KEY);
       if (obj) {
         const list = (await obj.json()) as PaperAsset[];
-        if (Array.isArray(list)) {
-          memoryCache = list;
-          memoryCacheAt = now;
-          return list;
-        }
+        if (Array.isArray(list)) return list;
       }
-      memoryCache = [];
-      memoryCacheAt = now;
       return [];
     } catch {
-      return memoryCache ?? [];
+      return [];
     }
   }
 
@@ -68,18 +53,12 @@ export async function loadCustomPapers(): Promise<PaperAsset[]> {
       const file = path.resolve(process.cwd(), dir, ...CUSTOM_CATALOG_KEY.split("/"));
       const raw = await fs.readFile(file, "utf8");
       const parsed = JSON.parse(raw) as PaperAsset[];
-      if (Array.isArray(parsed)) {
-        memoryCache = parsed;
-        memoryCacheAt = now;
-        return parsed;
-      }
+      if (Array.isArray(parsed)) return parsed;
     } catch {
       // No local custom papers yet
     }
   }
 
-  memoryCache = [];
-  memoryCacheAt = now;
   return [];
 }
 
@@ -99,15 +78,10 @@ async function persistCustomPapers(papers: PaperAsset[]): Promise<void> {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, payload, "utf8");
   }
-
-  memoryCache = papers;
-  memoryCacheAt = Date.now();
 }
 
 export async function upsertCustomPaper(paper: PaperAsset): Promise<PaperAsset[]> {
-  invalidateCustomCatalogCache();
   const existing = await loadCustomPapers();
-  // Replace if same id or same r2Key exists
   const filtered = existing.filter((p) => p.id !== paper.id && p.r2Key !== paper.r2Key);
   const next = [paper, ...filtered];
   await persistCustomPapers(next);
@@ -115,7 +89,6 @@ export async function upsertCustomPaper(paper: PaperAsset): Promise<PaperAsset[]
 }
 
 export async function removeCustomPaper(id: string): Promise<PaperAsset | null> {
-  invalidateCustomCatalogCache();
   const existing = await loadCustomPapers();
   const target = existing.find((p) => p.id === id);
   if (!target) return null;
